@@ -1,5 +1,6 @@
 // /project/workspace/src/components/WakeIcsPanel.jsx
 import React from "react";
+import { hasAndroidAlarm, sendAndroidAlarms } from "../utils/androidAlarm";
 
 /* =========================
  * helpers
@@ -278,7 +279,7 @@ export default function WakeIcsPanel(props) {
 
   const onIOSBoardOnce = React.useCallback(() => {
     if (!inTime) return alert("기준 시간이 없습니다.");
-    if (!isIOS()) return alert("iOS에서만 지원됩니다.");
+    if (!isIOS() && !hasAndroidAlarm()) return alert("아이폰 또는 교번 안드로이드 앱에서만 지원됩니다.");
     if (!boardTime || !boardAlarmTime)
       return alert("유효한 알람 시간이 없습니다.");
 
@@ -294,6 +295,7 @@ export default function WakeIcsPanel(props) {
       },
     ];
 
+    if (hasAndroidAlarm()) return void sendAndroidAlarms(times);
     const url = buildShortcutURL("교번-알람-만들기", {
       times,
       baseDateIso: fmtISOWithTZ(boardTime),
@@ -304,7 +306,7 @@ export default function WakeIcsPanel(props) {
   /* ===== iOS 배치 알람 ===== */
   const onIOSAlarmBatch = React.useCallback(() => {
     if (!inTime) return alert("출근 시간이 없습니다.");
-    if (!isIOS()) return alert("iOS에서만 지원됩니다.");
+    if (!isIOS() && !hasAndroidAlarm()) return alert("아이폰 또는 교번 안드로이드 앱에서만 지원됩니다.");
     if (!list.length) return alert("설정 범위에 유효한 시간이 없습니다.");
 
     const label = `[${who}] 기상 (${fmtYMD(inTime)})`;
@@ -315,6 +317,7 @@ export default function WakeIcsPanel(props) {
       label,
     }));
 
+    if (hasAndroidAlarm()) return void sendAndroidAlarms(times);
     const url = buildShortcutURL("교번-알람-만들기", {
       times,
       baseDateIso: fmtISOWithTZ(inTime),
@@ -454,13 +457,13 @@ export default function WakeIcsPanel(props) {
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2">
-              {isIOS() && (
+              {(isIOS() || hasAndroidAlarm()) && (
                 <button
                   className="px-3 py-2 rounded-xl bg-pink-600 text-white text-sm hover:bg-pink-500 active:scale-[.98] transition disabled:opacity-50"
                   onClick={onIOSAlarmBatch}
                   disabled={!list.length}
                 >
-                  아이폰 알람 여러 개 만들기 (범위)
+                  {isIOS() ? "아이폰" : "안드로이드"} 알람 여러 개 만들기 (범위)
                 </button>
               )}
             </div>
@@ -521,7 +524,7 @@ export default function WakeIcsPanel(props) {
             </div>
 
             <div className="mt-1 flex flex-wrap gap-2">
-              {isIOS() ? (
+              {isIOS() || hasAndroidAlarm() ? (
                 <button
                   className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm hover:bg-indigo-500 active:scale-[.98] transition"
                   onClick={onIOSBoardOnce}
@@ -530,7 +533,7 @@ export default function WakeIcsPanel(props) {
                 </button>
               ) : (
                 <div className="text-xs text-gray-400">
-                  * iOS 단축어에서만 지원됩니다.
+                  * 아이폰 단축어 또는 교번 안드로이드 앱에서 지원됩니다.
                 </div>
               )}
             </div>
