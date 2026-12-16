@@ -1,5 +1,6 @@
 // src/components/WakeMidPanel.jsx
 import React from "react";
+import { hasAndroidAlarm, sendAndroidAlarms } from "../utils/androidAlarm";
 import { getMidAlarmFromZip } from "../dataEngine";
 
 /* ========= helpers ========= */
@@ -590,6 +591,11 @@ export default function WakeMidPanel({
    * }
    */
   const sendToShortcuts = (times, base) => {
+    // 교번 안드로이드 앱 안이면 시계앱에 바로 넣기
+    if (hasAndroidAlarm()) {
+      sendAndroidAlarms(times);
+      return;
+    }
     const baseIso = fmtISOWithTZ(base);
     const payload = { times, baseDateIso: baseIso };
     const url = buildShortcutURL(shortcutName, payload);
