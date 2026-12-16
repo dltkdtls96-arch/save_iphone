@@ -36,7 +36,12 @@ const ALL_DEPOTS = ["안심", "월배", "경산", "문양"];
 
 // ⭐ 내장 통합 교번 데이터 ZIP 경로 (public/data/gb_data.zip)
 // Vite 가 public/ 폴더를 루트로 서빙하므로 "/data/gb_data.zip" 으로 접근됨
-const DATA_DOWNLOAD_URL = "/data/gb_data.zip";
+const DATA_DOWNLOAD_URL = "/data/gb_data.zip"; // 2027.1.1부터 (새 교번)
+const DATA_DOWNLOAD_URL_OLD = "/data/gb_data_old.zip"; // 2026.12월까지 (기존 교번)
+const BUNDLED_CHOICES = [
+  { key: "old", title: "📅 12월까지", sub: "기존 교번" },
+  { key: "new", title: "🆕 2027.1.1부터", sub: "새 교번" },
+];
 
 // 오늘 날짜 (로컬)
 function todayStr() {
@@ -79,6 +84,10 @@ export default function SetupWizard({
   // 내장 데이터 자동 로드 관련
   const [bundledLoading, setBundledLoading] = useState(false);
   const [bundledError, setBundledError] = useState("");
+  // 내장 데이터 종류: 12월까지(old) / 2027.1.1부터(new) — 오늘 날짜로 기본값
+  const [bundledKind, setBundledKind] = useState(
+    new Date() < new Date(2027, 0, 1) ? "old" : "new"
+  );
   const [bundledProgress, setBundledProgress] = useState({
     phase: "", // "downloading" | "parsing" | "saving" | "done"
     loaded: 0,
@@ -111,7 +120,9 @@ export default function SetupWizard({
 
     try {
       // ── 1) 스트리밍 다운로드 (진행률 추적) ──
-      const res = await fetch(DATA_DOWNLOAD_URL);
+      const res = await fetch(
+        bundledKind === "old" ? DATA_DOWNLOAD_URL_OLD : DATA_DOWNLOAD_URL
+      );
       if (!res.ok)
         throw new Error(`파일을 불러올 수 없습니다 (${res.status})`);
 
@@ -438,6 +449,26 @@ export default function SetupWizard({
                 <br />한 번에 등록할 수 있습니다.
               </p>
 
+              {/* 받을 데이터 고르기: 12월까지 / 2027.1.1부터 */}
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                {BUNDLED_CHOICES.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    disabled={bundledLoading}
+                    onClick={() => setBundledKind(c.key)}
+                    className={`p-2.5 rounded-lg border-2 text-center transition ${
+                      bundledKind === c.key
+                        ? "bg-emerald-600/20 border-emerald-400 text-white"
+                        : "bg-gray-800/60 border-gray-600 text-gray-300"
+                    }`}
+                  >
+                    <div className="text-sm font-bold">{c.title}</div>
+                    <div className="text-xs opacity-80">{c.sub}</div>
+                  </button>
+                ))}
+              </div>
+
               {bundledError && (
                 <div className="mb-3 p-2.5 rounded-lg bg-red-900/50 text-red-300 text-xs">
                   ⚠️ {bundledError}
@@ -502,7 +533,8 @@ export default function SetupWizard({
                 </div>
               </button>
               <p className="mt-2 text-[11px] text-gray-400 text-center">
-                * 안심 / 월배 / 경산 / 문양 4개 소속 통합본
+                * 안심 / 월배 / 경산 / 문양 4개 소속 통합본 · 안심은 1/1부터 교번
+                순서가 바뀌어요
               </p>
             </div>
 
