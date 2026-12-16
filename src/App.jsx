@@ -1859,6 +1859,12 @@ export default function App() {
     });
   }
 
+  // 순번으로 보기: 교번 순서(1번 → 75번)대로 정렬해서 그날 그 자리 사람을 보여줌
+  function rosterBySeqAt(date) {
+    const seqOf = (x) => Number(x?.row?.seq) || 1e9;
+    return [...rosterAt(date)].sort((a, b) => seqOf(a) - seqOf(b));
+  }
+
   const diaGridRows = useMemo(() => {
     if (!nameList?.length) return [];
     const yester = getYesterday(selectedDate);
@@ -2907,7 +2913,7 @@ export default function App() {
                 {/* 홈 panel1 RosterGrid — onPick 유지 (행로표 이동) */}
                 {orderMode === "person" && (
                   <RosterGrid
-                    rows={rosterAt(selectedDate)}
+                    rows={rosterBySeqAt(selectedDate)}
                     holidaySet={holidaySet}
                     date={selectedDate}
                     nightDiaThreshold={nightDiaThreshold}
@@ -3095,7 +3101,7 @@ export default function App() {
             )}
             {orderMode === "person" && (
               <RosterGrid
-                rows={rosterAt(selectedDate)}
+                rows={rosterBySeqAt(selectedDate)}
                 holidaySet={holidaySet}
                 date={selectedDate}
                 nightDiaThreshold={nightDiaThreshold}
@@ -3442,7 +3448,7 @@ export default function App() {
                 )}
                 {orderMode === "person" && (
                   <RosterGrid
-                    rows={rosterAt(selectedDate)}
+                    rows={rosterBySeqAt(selectedDate)}
                     holidaySet={holidaySet}
                     date={selectedDate}
                     nightDiaThreshold={nightDiaThreshold}
