@@ -33,6 +33,7 @@ import DutySheet from "./components/DutySheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import NameGroups from "./components/ui/NameGroups";
+import VPager from "./components/ui/VPager";
 import CrewLive from "./components/CrewLive";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
@@ -2184,14 +2185,6 @@ export default function App() {
     }
   };
   const onCalTouchEnd = (e) => {
-    if (swipeRef.current.lock === "v") {
-      // 달력에서 위로 쓸어올리면 그날 전체 교번
-      const t = e.changedTouches[0];
-      const dy = t.clientY - swipeRef.current.y;
-      swipeRef.current = { x: 0, y: 0, lock: null };
-      if (dy < -70) setHomeRosterOpen(true);
-      return;
-    }
     if (swipeRef.current.lock !== "h") {
       swipeRef.current = { x: 0, y: 0, lock: null };
       return;
@@ -2793,8 +2786,12 @@ export default function App() {
     return toRosterEntries(src, String(rosterSearch || "").replace(/\s+/g, ""));
   })();
   // 행로 "전체" · 홈에서 위로 밀면 나오는 그날 전체 교번 (DIA 순)
-  const [homeRosterOpen, setHomeRosterOpen] = useState(false);
-  const dayRosterEntries = (selectedTab === "route" && routePage === 3) || homeRosterOpen ? toRosterEntries(diaGridRows) : [];
+  const lastRoutePageRef = React.useRef(0);
+  useEffect(() => {
+    if (routePage !== 3) lastRoutePageRef.current = routePage;
+  }, [routePage]);
+  const onRoutePager = React.useCallback((p) => setRoutePage(p === 1 ? 3 : lastRoutePageRef.current), []);
+  const dayRosterEntries = (selectedTab === "route" && routePage === 3) || (selectedTab === "home" && homePage === 1) ? toRosterEntries(diaGridRows) : [];
 
   const myRowToday = myName ? rowAtDateForNameWithOverride(myName, today) : null;
   const { parsedByDepot: packsForHome, rowAtDateFor: rowForHome } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
@@ -2828,6 +2825,7 @@ export default function App() {
       >
         {/* 홈 탭 — 오늘 카드 + 화면 높이에 맞춘 달력 */}
         {selectedTab === "home" && (
+          <VPager page={homePage} onPage={setHomePage} hint="위로 밀면 그날 전체 교번" first={
           <div className="ui-screen" ref={homeWrapRef}>
             <div className="ui-between" style={{ height: 40 }}>
               <h1 className="ui-h1">
@@ -3078,7 +3076,26 @@ export default function App() {
                 누르면 그날 근무 · 꾹 누르면 근무 변경 · 좌우로 달 이동
               </div>
             )}
-          </div>
+          </div>}
+          second={
+            <>
+              <div className="ui-vtop">
+                <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
+                <small>아래로 밀면 달력</small>
+              </div>
+              <RosterBoard
+                key={`hr-${fmt(selectedDate)}`}
+                entries={dayRosterEntries}
+                grouped
+                myName={myName}
+                highlightMap={highlightMap}
+                onTap={(e) => {
+                  setTempName(e.name === myName ? "" : e.name);
+                  setHomePage(0);
+                }}
+              />
+            </>
+          } />
         )}
 
         {/* 전체 탭 — 75명 한 화면, 주·야·비번·휴 묶음 */}
@@ -3232,6 +3249,7 @@ export default function App() {
 
         {/* 행로 탭 — 행로표 / 출근 알람 / 중간 알람 */}
         {selectedTab === "route" && (
+          <VPager page={routePage === 3 ? 1 : 0} onPage={onRoutePager} first={
           <div className="ui-scroll" ref={routeWrapRef}>
             <div className="ui-seg" role="tablist" style={{ "--i": [0, 3, 1, 2].indexOf(routePage), "--n": 4 }}>
               {[
@@ -3346,24 +3364,6 @@ export default function App() {
                   />
                 </div>
               )}
-              {routePage === 3 && (
-                <div>
-                  <div className="ui-muted" style={{ fontSize: 13, margin: "2px 2px 6px" }}>
-                    누르면 그 사람 행로표로
-                  </div>
-                  <RosterBoard
-                    key={`rr-${fmt(selectedDate)}`}
-                    entries={dayRosterEntries}
-                    grouped
-                    myName={myName}
-                    highlightMap={highlightMap}
-                    onTap={(e) => {
-                      setRouteTargetName(e.name === myName ? "" : e.name);
-                      setRoutePage(0);
-                    }}
-                  />
-                </div>
-              )}
               {routePage === 1 && (
                 <div>
                   <WakeIcsPanel
@@ -3392,7 +3392,26 @@ export default function App() {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
+          second={
+            <>
+              <div className="ui-vtop">
+                <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
+                <small>누르면 그 사람 행로표</small>
+              </div>
+              <RosterBoard
+                key={`rr-${fmt(selectedDate)}`}
+                entries={dayRosterEntries}
+                grouped
+                myName={myName}
+                highlightMap={highlightMap}
+                onTap={(e) => {
+                  setRouteTargetName(e.name === myName ? "" : e.name);
+                  setRoutePage(0);
+                }}
+              />
+            </>
+          } />
         )}
         {/* 그룹(비교) 탭 */}
         {selectedTab === "compare" && (
@@ -3573,33 +3592,6 @@ export default function App() {
         </div>
       </BottomSheet>
 
-      <BottomSheet
-        open={homeRosterOpen}
-        onClose={() => setHomeRosterOpen(false)}
-        tall
-        label="그날 전체 교번"
-        head={
-          <div>
-            <div className="ui-sub">위로 쓸어올리면 언제든</div>
-            <div style={{ fontSize: "calc(20px * var(--ui-fs, 1))", fontWeight: 800 }}>
-              {selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체 교번
-            </div>
-          </div>
-        }
-      >
-        <RosterBoard
-          key={`hr-${fmt(selectedDate)}`}
-          entries={dayRosterEntries}
-          grouped
-          myName={myName}
-          highlightMap={highlightMap}
-          onTap={(e) => {
-            setTempName(e.name === myName ? "" : e.name);
-            setHomeRosterOpen(false);
-          }}
-        />
-        <div style={{ height: 16 }} />
-      </BottomSheet>
       <BottomSheet
         open={!!whoSheet}
         onClose={() => setWhoSheet(false)}
