@@ -390,7 +390,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           </div>
           <div className="cm-grid2">
             <Room title={site === "안심" ? "식사" : "식사 (대곡·월배)"} list={g("MEAL")} tone="meal" />
-            <Room title="기지 주박" list={g("B_SLEEP")} tone="dim" />
+            <Room title="야간기지입고 · 비번기지출고" list={now.filter((p) => p.cur?.type === "B_SLEEP" && p.cur.site === site)} tone="dim" />
           </div>
           {(() => {
             const sb = now.filter((p) => p.cur?.type === "STANDBY" && p.depot === site);
@@ -736,6 +736,15 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   // 지금 나와 같은 곳에 있을 사람
   const withMe = React.useMemo(() => {
     if (!me?.cur || me.cur.type === "DRIVE") return [];
+    // 기지에서 자는 중: 입고(저녁)·출고(아침) 시각이 25분 안쪽인 사람만
+    if (me.cur.type === "B_SLEEP") {
+      const eve = me.cur.s >= 1;
+      const ref = eve ? me.cur.s : me.cur.e;
+      return now
+        .filter((p) => p.id !== me.id && p.cur?.type === "B_SLEEP" && p.cur.site === me.cur.site && (p.cur.s >= 1) === eve && Math.abs((eve ? p.cur.s : p.cur.e) - ref) <= 25)
+        .map((p) => ({ p, sure: true, stay: Math.abs((eve ? p.cur.s : p.cur.e) - ref) }))
+        .sort((a, b) => a.stay - b.stay);
+    }
     const myKeys = new Set([placeKey(me.cur)]);
     if (me.fuzzy && me.alt) myKeys.add(placeKey(me.alt));
     const out = [];
@@ -907,7 +916,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             {me.cur && me.cur.type !== "DRIVE" && (
               <div className="cl-with">
                 <div className="cl-with-h">
-                  지금 같이 있을 사람 <small>{withMe.length}명</small>
+                  {me.cur?.type === "B_SLEEP" ? (me.cur.s >= 1 ? "입고 시각 비슷한 사람 (±25분)" : "출고 시각 비슷한 사람 (±25분)") : "지금 같이 있을 사람"} <small>{withMe.length}명</small>
                 </div>
                 {withMe.length === 0 ? (
                   <span className="cl-with-none">혼자일 확률이 높아요</span>
