@@ -1,5 +1,7 @@
 // src/components/WakeMidPanel.jsx
 import React from "react";
+import Stepper from "./ui/Stepper";
+import { Bell, Moon } from "lucide-react";
 import { hasAndroidAlarm, sendAndroidAlarms } from "../utils/androidAlarm";
 import { getMidAlarmFromZip } from "../dataEngine";
 
@@ -691,261 +693,102 @@ export default function WakeMidPanel({
     return Math.floor((start - end) / step) + 1;
   }, [cfg.nightStartMin, cfg.nightEndMin, cfg.nightStepMin]);
 
+  const canMake = isIOS() || hasAndroidAlarm();
+  const nightList = (() => {
+    if (!baseDate) return [];
+    const start = Math.max(cfg.nightStartMin, cfg.nightEndMin);
+    const end = Math.min(cfg.nightStartMin, cfg.nightEndMin);
+    const step = Math.max(1, cfg.nightStepMin);
+    const arr = [];
+    for (let m = start; m >= end; m -= step) arr.push(fmtHMfromDate(subMinutes(baseDate, m)));
+    return arr;
+  })();
+  const singles = [
+    ["차받기", "preCarReceiveMin", onCarReceive],
+    ["출무", "preMidWorkMin", onMidWork],
+    ["출고", "preMidOutMin", onMidOut],
+  ];
+
   return (
-    <div className="mt-2 space-y-3 text-sm text-gray-100">
-      {/* 헤더 */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">⏰ 중간 출무 알람</h3>
-        <span className="text-[11px] text-gray-300">
-          소속: <b>{selectedDepot || "-"}</b> · 패턴: <b>{routeCombo || "-"}</b>{" "}
-          · Dia: <b>{String(routeDia ?? "-")}</b>
-        </span>
-      </div>
-
-      {/* 기준시각 안내 */}
-      <div className="rounded-xl bg-gray-900/60 p-3">
-        <div>
-          기준시각: <b>{baseHM || "데이터 없음"}</b>
-          {baseHM && baseDayOffset ? (
-            <span className="text-xs text-gray-400"> (다음날 {fmtYMD(baseDate)})</span>
-          ) : null}
+    <div className="ui-alarm">
+      {!baseHM ? (
+        <div className="ui-acard ui-empty">
+          <Bell size={22} />
+          <b>이 날은 중간 출무 시각이 없어요</b>
+          <span>
+            {selectedDepot || "-"} · {routeCombo || "-"} · {String(routeDia ?? "-")} 교번에는 중간 시각 데이터가 비어 있어요.
+          </span>
         </div>
-        {!baseHM && (
-          <div className="text-rose-300 text-xs mt-1">
-            현재 패턴에 해당하는 “중간” 시간이 비어 있어요. TSV 중간열 또는 소속
-            DIA 테이블을 확인하세요.
-          </div>
-        )}
-      </div>
-
-      <AccordionSection
-        id="mid-acc-1"
-        title="단일 오프셋 알람 (차받기/출무/출고)"
-        open={acc.card1}
-        onToggle={() => setOpen("card1", !acc.card1)}
-      >
-        <div className="grid grid-cols-3 gap-3 items-stretch">
-          {/* 1) 중간 차받기 */}
-          <div className="flex flex-col gap-2 h-full">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-gray-300">차받기 (분전)</span>
-              <div className="relative">
-                <select
-                  className="w-full bg-gray-900 rounded-lg px-2 py-2 pr-8 text-sm appearance-none"
-                  value={cfg.preCarReceiveMin}
-                  onChange={(e) =>
-                    update("preCarReceiveMin", Number(e.target.value) || 0)
-                  }
-                >
-                  {COMPACT_MINUTES.map((v) => (
-                    <option key={v} value={v}>
-                      {v}분
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-base font-semibold">
-                  ▾
-                </span>
+      ) : (
+        <>
+          <section className="ui-acard">
+            <div className="ui-ahead">
+              <div>
+                <div className="ui-alabel">
+                  중간 출무 기준 · {String(routeDia ?? "-")}
+                </div>
+                <div className="ui-abig">
+                  <b>{baseHM}</b>
+                  {baseDayOffset ? <small> 다음날 {fmtYMD(baseDate).slice(5).replace("-", "/")}</small> : null}
+                </div>
               </div>
-            </label>
-            <button
-              className="w-full px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs hover:opacity-90 disabled:opacity-50 active:scale-[.98]"
-              onClick={onCarReceive}
-              disabled={disabled}
-              title="중간 차받기 n분 전 알람"
-            >
-              차받기 알람
-            </button>
-          </div>
-
-          {/* 2) 중간 출무 */}
-          <div className="flex flex-col gap-2 h-full">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-gray-300">출무 (분전)</span>
-              <div className="relative">
-                <select
-                  className="w-full bg-gray-900 rounded-lg px-2 py-2 pr-8 text-sm appearance-none"
-                  value={cfg.preMidWorkMin}
-                  onChange={(e) =>
-                    update("preMidWorkMin", Number(e.target.value) || 0)
-                  }
-                >
-                  {COMPACT_MINUTES.map((v) => (
-                    <option key={v} value={v}>
-                      {v}분
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-base font-semibold">
-                  ▾
+              <Bell size={22} className="ui-muted" />
+            </div>
+            {singles.map(([name, key, fn]) => (
+              <div className="ui-srow" key={key}>
+                <span>
+                  {name} <b className="ui-strong">{fmtHMfromDate(subMinutes(baseDate, cfg[key]))}</b>
                 </span>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <Stepper label={name} value={cfg[key]} options={COMPACT_MINUTES} format={(v) => `${v}분 전`} onChange={(v) => update(key, v)} />
+                  {canMake && (
+                    <button className="ui-mini" onClick={fn} disabled={disabled} aria-label={`${name} 알람 만들기`}>
+                      <Bell size={15} />
+                    </button>
+                  )}
+                </div>
               </div>
-            </label>
-            <button
-              className="w-full px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs hover:opacity-90 disabled:opacity-50 active:scale-[.98]"
-              onClick={onMidWork}
-              disabled={disabled}
-              title="중간 출무 n분 전 알람"
-            >
-              출무 알람
-            </button>
-          </div>
+            ))}
+            <div className="ui-note" style={{ textAlign: "left" }}>종 버튼을 누르면 그 알람 하나가 만들어져요</div>
+          </section>
 
-          {/* 3) 중간 출고 */}
-          <div className="flex flex-col gap-2 h-full">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-gray-300">출고 (분전)</span>
-              <div className="relative">
-                <select
-                  className="w-full bg-gray-900 rounded-lg px-2 py-2 pr-8 text-sm appearance-none"
-                  value={cfg.preMidOutMin}
-                  onChange={(e) =>
-                    update("preMidOutMin", Number(e.target.value) || 0)
-                  }
-                >
-                  {COMPACT_MINUTES.map((v) => (
-                    <option key={v} value={v}>
-                      {v}분
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-base font-semibold">
-                  ▾
-                </span>
+          <section className="ui-acard">
+            <div className="ui-ahead">
+              <div>
+                <div className="ui-alabel">야간 범위 알람</div>
+                <div className="ui-abig">
+                  <b>{nightList.length}</b>개 한 번에
+                </div>
               </div>
-            </label>
-            <button
-              className="w-full px-3 py-2 rounded-lg bg-rose-600 text-white text-xs hover:opacity-90 disabled:opacity-50 active:scale-[.98]"
-              onClick={onMidOut}
-              disabled={disabled}
-              title="중간 출고 n분 전 알람"
-            >
-              출고 알람
-            </button>
-          </div>
-        </div>
-      </AccordionSection>
-
-      <AccordionSection
-        id="mid-acc-2"
-        title="🌙 야간 범위 알람 (여러 개 생성)"
-        open={acc.card2}
-        onToggle={() => setOpen("card2", !acc.card2)}
-      >
-        <div className="grid grid-cols-3 gap-3 items-stretch">
-          {/* 시작 */}
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-300">시작 (분전부터)</span>
-            <div className="relative">
-              <select
-                className="w-full bg-gray-900 rounded-lg px-2 py-2 pr-8 text-sm appearance-none"
-                value={cfg.nightStartMin}
-                onChange={(e) =>
-                  update("nightStartMin", Number(e.target.value) || 0)
-                }
-              >
-                {NIGHT_MINUTES.map((v) => (
-                  <option key={v} value={v}>
-                    {v}분
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-base font-semibold">
-                ▾
-              </span>
+              <Moon size={22} className="ui-muted" />
             </div>
-          </label>
-
-          {/* 끝 */}
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-300">끝 (분전까지)</span>
-            <div className="relative">
-              <select
-                className="w-full bg-gray-900 rounded-lg px-2 py-2 pr-8 text-sm appearance-none"
-                value={cfg.nightEndMin}
-                onChange={(e) =>
-                  update("nightEndMin", Number(e.target.value) || 0)
-                }
-              >
-                {NIGHT_MINUTES.map((v) => (
-                  <option key={v} value={v}>
-                    {v}분
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-base font-semibold">
-                ▾
-              </span>
+            <div className="ui-srow">
+              <span>시작</span>
+              <Stepper label="야간 시작" value={cfg.nightStartMin} options={NIGHT_MINUTES} format={(v) => `${v}분 전`} onChange={(v) => update("nightStartMin", v)} />
             </div>
-          </label>
-
-          {/* 간격 */}
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-gray-300">간격 (분)</span>
-            <div className="relative">
-              <select
-                className="w-full bg-gray-900 rounded-lg px-2 py-2 pr-8 text-sm appearance-none"
-                value={cfg.nightStepMin}
-                onChange={(e) =>
-                  update("nightStepMin", Number(e.target.value) || 1)
-                }
-              >
-                {NIGHT_STEPS.map((v) => (
-                  <option key={v} value={v}>
-                    {v}분
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-base font-semibold">
-                ▾
-              </span>
+            <div className="ui-srow">
+              <span>끝</span>
+              <Stepper label="야간 끝" value={cfg.nightEndMin} options={NIGHT_MINUTES} format={(v) => `${v}분 전`} onChange={(v) => update("nightEndMin", v)} />
             </div>
-          </label>
-
-          <div className="col-span-3">
-            <button
-              className="mt-2 w-full px-3 py-2 rounded-lg bg-orange-600 text-white text-xs hover:opacity-90 disabled:opacity-50 active:scale-[.98]"
-              onClick={onNightRange}
-              disabled={disabled}
-              title="중간 시각 기준으로 야간 범위 알람 여러 개 생성"
-            >
-              야간 범위 알람 만들기 ({nightCount}개)
-            </button>
-          </div>
-        </div>
-      </AccordionSection>
-
-      {/* 예정 알람 시간 미리보기 */}
-      {baseDate && (
-        <div className="rounded-xl bg-gray-900/60 p-3 text-[11px] text-gray-200 space-y-1">
-          <div>예정 알람 시간</div>
-
-          <div>
-            차받기 {fmtHMfromDate(subMinutes(baseDate, cfg.preCarReceiveMin))}
-          </div>
-          <div>
-            출무 {fmtHMfromDate(subMinutes(baseDate, cfg.preMidWorkMin))}
-          </div>
-          <div>
-            출고 {fmtHMfromDate(subMinutes(baseDate, cfg.preMidOutMin))}
-          </div>
-
-          <div>
-            야간 범위 ({nightCount}개){" "}
-            {(() => {
-              const start = Math.max(cfg.nightStartMin, cfg.nightEndMin);
-              const end = Math.min(cfg.nightStartMin, cfg.nightEndMin);
-              const step = Math.max(1, cfg.nightStepMin);
-
-              const arr = [];
-              for (let m = start; m >= end; m -= step) {
-                const t = subMinutes(baseDate, m);
-                arr.push(fmtHMfromDate(t));
-              }
-              return arr.length ? arr.join(", ") : "-";
-            })()}
-          </div>
-        </div>
+            <div className="ui-srow">
+              <span>간격</span>
+              <Stepper label="야간 간격" value={cfg.nightStepMin} options={NIGHT_STEPS} onChange={(v) => update("nightStepMin", v)} />
+            </div>
+            <div className="ui-chips">
+              {nightList.map((t, i) => (
+                <span key={i}>{t}</span>
+              ))}
+            </div>
+            {canMake ? (
+              <button className="ui-btn primary" style={{ marginTop: 12 }} onClick={onNightRange} disabled={disabled || !nightList.length}>
+                <Moon size={18} />
+                야간 알람 {nightList.length}개 만들기
+              </button>
+            ) : (
+              <div className="ui-note">아이폰 단축어 또는 교번 안드로이드 앱에서 만들 수 있어요</div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

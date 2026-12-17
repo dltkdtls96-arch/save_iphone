@@ -1,0 +1,76 @@
+// 전체 교번 — 한 화면에 75명이 들어가는 작은 칸 그리드
+//  entries: [{ name, shownName, label, kind, overridden, nameOv }]
+//  grouped=true 면 주간/야간/교육·휴가/비번/휴무 로 묶어서 보여줌
+import React from "react";
+
+const GROUPS = [
+  { key: "day", title: "주간", note: " · 대기 포함", color: "var(--dia-day)", kinds: ["day", "dae"] },
+  { key: "night", title: "야간", color: "var(--dia-night)", kinds: ["night"] },
+  { key: "etc", title: "교육·휴가 등", color: "var(--accent-orange)", kinds: ["etc"] },
+  { key: "off", title: "비번", color: "var(--dia-off)", kinds: ["off"] },
+  { key: "hol", title: "휴무", color: "var(--accent-red)", kinds: ["hol"] },
+];
+
+function Chip({ e, me, editMode, color, onTap }) {
+  const cls =
+    "ui-rchip" + (me ? " me" : "") + (editMode && !me ? " edit" : "") + (color ? " colored" : "");
+  return (
+    <button
+      className={cls}
+      style={color ? { background: color } : undefined}
+      onClick={(ev) => onTap?.(e, ev)}
+      aria-label={`${e.shownName} ${e.label}`}
+    >
+      {(e.overridden || e.nameOv) && <span className="dot" />}
+      <span className={"c k-" + e.kind}>{e.label}</span>
+      <span className="n">{e.shownName}</span>
+    </button>
+  );
+}
+
+export default function RosterBoard({ entries, grouped, editMode, myName, highlightMap, onTap, swipe, short }) {
+  const body = grouped ? (
+    GROUPS.map((g) => {
+      let list = entries.filter((e) => g.kinds.includes(e.kind));
+      if (g.key === "hol") {
+        const n = (e) => +(String(e.label).match(/\d+/) || [999])[0];
+        list = [...list].sort((a, b) => n(a) - n(b));
+      }
+      if (!list.length) return null;
+      return (
+        <section key={g.key}>
+          <h2 className="ui-sec">
+            <i style={{ background: g.color }} />
+            {g.title}
+            <span>
+              {list.length}명{g.note || ""}
+            </span>
+          </h2>
+          <div className="ui-rgrid">
+            {list.map((e) => (
+              <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
+            ))}
+          </div>
+        </section>
+      );
+    })
+  ) : (
+    <div className="ui-rgrid" style={{ marginTop: 10 }}>
+      {entries.map((e) => (
+        <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
+      ))}
+    </div>
+  );
+  return (
+    <div
+      className={short ? "ui-short" : ""}
+      ref={swipe?.ref}
+      onTouchStart={swipe?.onStart}
+      onTouchMove={swipe?.onMove}
+      onTouchEnd={swipe?.onEnd}
+      style={swipe?.style}
+    >
+      {body}
+    </div>
+  );
+}

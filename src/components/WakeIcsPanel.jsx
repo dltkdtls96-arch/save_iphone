@@ -1,6 +1,8 @@
 // /project/workspace/src/components/WakeIcsPanel.jsx
 import React from "react";
 import { hasAndroidAlarm, sendAndroidAlarms } from "../utils/androidAlarm";
+import Stepper from "./ui/Stepper";
+import { Bell, TrainFront } from "lucide-react";
 
 /* =========================
  * helpers
@@ -325,226 +327,85 @@ export default function WakeIcsPanel(props) {
     window.location.href = url;
   }, [inTime, who, list]);
 
-  /* ===== 공통 옵션 렌더 ===== */
-  const renderOptions = (values, suffix = "") =>
-    values.map((v) => (
-      <option key={v} value={v}>
-        {v}
-        {suffix}
-      </option>
-    ));
+  const canMake = isIOS() || hasAndroidAlarm();
+  const fromOpts = minuteOptions.filter((m) => m > 0);
 
   /* ===== 렌더 ===== */
   return (
-    <div className="min-h-full flex flex-col gap-3">
-      {/* 헤더 */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-baseline gap-3">
-          <h3 className="text-lg font-semibold leading-tight">
-            출근 알람 ({who})
-            <span className="block text-xs font-normal text-gray-400">
-              (아이폰 단축어 추가 후 사용 가능)
-            </span>
-          </h3>
+    <div className="ui-alarm">
+      {!inTime ? (
+        <div className="ui-acard ui-empty">
+          <Bell size={22} />
+          <b>이 날은 출근 시각이 없어요</b>
+          <span>비번·휴무 날에는 출근 알람을 만들 수 없어요.</span>
         </div>
-
-        {/* 단축어 다운 */}
-        <a
-          href="https://www.icloud.com/shortcuts/f9a1d7ce2f8545768ee494b47bc40a15"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs hover:bg-blue-500 active:scale-[.98] transition"
-        >
-          단축어 다운받기
-        </a>
-      </div>
-
-      {/* ===== 출근 알람(배치) 카드 ===== */}
-      <div className="rounded-xl bg-gray-900/60 p-3 text-sm">
-        {!inTime ? (
-          <div className="text-gray-300">
-            패널0의 <b>출근 시각</b>을 전달받지 못했습니다.
-            <br />
-            <span className="text-xs text-gray-400">
-              (panel0InDate / panel0InHM 등을 내려주세요)
-            </span>
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-col gap-1">
+      ) : (
+        <>
+          <section className="ui-acard">
+            <div className="ui-ahead">
               <div>
-                출근 시각: <b>{fmtHMfromDate(inTime)}</b>
+                <div className="ui-alabel">출근 전 알람 · {who}</div>
+                <div className="ui-abig">
+                  출근 <b>{fmtHMfromDate(inTime)}</b>
+                </div>
               </div>
+              <span className="ui-count">{preview.count}개</span>
+            </div>
+            <div className="ui-srow">
+              <span>시작</span>
+              <Stepper label="시작" value={rangeFromMin} options={fromOpts} format={(v) => `${v}분 전`} onChange={setRangeFromMin} />
+            </div>
+            <div className="ui-srow">
+              <span>끝</span>
+              <Stepper label="끝" value={rangeToMin} options={minuteOptions} format={(v) => `${v}분 전`} onChange={setRangeToMin} />
+            </div>
+            <div className="ui-srow">
+              <span>간격</span>
+              <Stepper label="간격" value={rangeStepMin} options={stepOptions} onChange={setRangeStepMin} />
+            </div>
+            <div className="ui-chips">
+              {list.length ? list.map(({ dt }, i) => <span key={i}>{fmtHMfromDate(dt)}</span>) : <em>설정 범위에 알람이 없어요</em>}
+            </div>
+            {canMake ? (
+              <button className="ui-btn primary" style={{ marginTop: 12 }} onClick={onIOSAlarmBatch} disabled={!list.length}>
+                <Bell size={18} />
+                알람 {preview.count}개 만들기
+              </button>
+            ) : (
+              <div className="ui-note">아이폰 단축어 또는 교번 안드로이드 앱에서 만들 수 있어요</div>
+            )}
+          </section>
 
-              <div className="text-xs text-gray-300">
-                범위: <b>{rangeFromMin}분 전</b> ~ <b>{rangeToMin}분 전</b> ·
-                간격 <b>{rangeStepMin}분</b>
+          <section className="ui-acard">
+            <div className="ui-ahead">
+              <div>
+                <div className="ui-alabel">첫차 타기 알람</div>
+                <div className="ui-abig">
+                  차 타는 시각 <b>{boardTime ? fmtHMfromDate(boardTime) : "--:--"}</b>
+                </div>
               </div>
-              <div className="text-xs text-gray-300">
-                예정 알람: <b>{preview.count}</b>개
-                {preview.count > 0 && (
-                  <>
-                    {" · "}첫 알람 <b>{fmtHMfromDate(preview.first)}</b>
-                    {" · "}마지막 <b>{fmtHMfromDate(preview.last)}</b>
-                  </>
-                )}
-              </div>
+              <TrainFront size={22} className="ui-muted" />
             </div>
-
-            <div className="mt-3 grid grid-cols-3 gap-3">
-              {/* from */}
-              <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-300">출근 몇 분 전부터</span>
-                <div className="relative">
-                  <select
-                    className="bg-gray-800 text-white rounded-lg px-2 py-2 w-full appearance-none pr-8"
-                    value={rangeFromMin}
-                    onChange={(e) =>
-                      setRangeFromMin(
-                        Math.max(0, parseInt(e.target.value, 10) || 0)
-                      )
-                    }
-                  >
-                    {renderOptions(minuteOptions, "분")}
-                  </select>
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-white">
-                    ▼
-                  </span>
-                </div>
-              </label>
-
-              {/* to */}
-              <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-300">출근 몇 분 전까지</span>
-                <div className="relative">
-                  <select
-                    className="bg-gray-800 text-white rounded-lg px-2 py-2 w-full appearance-none pr-8"
-                    value={rangeToMin}
-                    onChange={(e) =>
-                      setRangeToMin(
-                        Math.max(0, parseInt(e.target.value, 10) || 0)
-                      )
-                    }
-                  >
-                    {renderOptions(minuteOptions, "분")}
-                  </select>
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-white">
-                    ▼
-                  </span>
-                </div>
-              </label>
-
-              {/* step */}
-              <label className="flex flex-col gap-1">
-                <span className="text-xs text-gray-300">간격(분)</span>
-                <div className="relative">
-                  <select
-                    className="bg-gray-800 text-white rounded-lg px-2 py-2 w-full appearance-none pr-8"
-                    value={rangeStepMin}
-                    onChange={(e) =>
-                      setRangeStepMin(
-                        Math.max(1, parseInt(e.target.value, 10) || 1)
-                      )
-                    }
-                  >
-                    {renderOptions(stepOptions, "분")}
-                  </select>
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-white">
-                    ▼
-                  </span>
-                </div>
-              </label>
+            <div className="ui-srow">
+              <span>
+                알람 <b className="ui-strong">{boardAlarmTime ? fmtHMfromDate(boardAlarmTime) : "--:--"}</b>
+              </span>
+              <Stepper label="첫차 알람" value={boardPreMin} options={BOARD_PRE_OPTIONS} format={(v) => `${v}분 전`} onChange={setBoardPreMin} />
             </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {(isIOS() || hasAndroidAlarm()) && (
-                <button
-                  className="px-3 py-2 rounded-xl bg-pink-600 text-white text-sm hover:bg-pink-500 active:scale-[.98] transition disabled:opacity-50"
-                  onClick={onIOSAlarmBatch}
-                  disabled={!list.length}
-                >
-                  {isIOS() ? "아이폰" : "안드로이드"} 알람 여러 개 만들기 (범위)
-                </button>
-              )}
-            </div>
-
-            <div className="text-xs text-gray-400 mt-2">
-              예정:{" "}
-              {list.map(({ dt }) => fmtHMfromDate(dt)).join(", ") || "없음"}
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* ===== 첫차 타기(출근+60) X분 전 단일 알람 카드 ===== */}
-      <div className="rounded-xl bg-gray-900/60 p-3 text-sm">
-        <h4 className="text-base font-semibold mb-2">첫차 타기 알람</h4>
-        <span className="block text-xs font-normal text-gray-400">
-          후반사업 시작 시간 데이터가 없습니다. 도와주실 분 구합니다
-        </span>
-
-        {!inTime ? (
-          <div className="text-gray-300">
-            기준 시간이 없어 생성할 수 없어요.
-            <span className="block text-xs text-gray-400">
-              (패널0에서 출근 시각을 먼저 내려주세요)
-            </span>
-          </div>
-        ) : (
-          <>
-            <div className="text-xs text-gray-300 mb-2">
-              차타는 시각:{" "}
-              <b>{boardTime ? fmtHMfromDate(boardTime) : "--:--"}</b>
-              {" · "}알람:{" "}
-              <b>{boardAlarmTime ? fmtHMfromDate(boardAlarmTime) : "--:--"}</b>
-            </div>
-
-            <div className="mb-3">
-              <label className="flex items-center gap-2 text-xs text-gray-300">
-                <span>알람 시각</span>
-                <div className="relative">
-                  <select
-                    className="bg-gray-800 rounded-lg px-2 py-1 pr-7 text-xs appearance-none"
-                    value={boardPreMin}
-                    onChange={(e) =>
-                      setBoardPreMin(Number(e.target.value) || 5)
-                    }
-                  >
-                    {BOARD_PRE_OPTIONS.map((v) => (
-                      <option key={v} value={v}>
-                        {v}분 전
-                      </option>
-                    ))}
-                  </select>
-                  <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-white text-lg font-bold">
-                    ▾
-                  </span>
-                </div>
-              </label>
-            </div>
-
-            <div className="mt-1 flex flex-wrap gap-2">
-              {isIOS() || hasAndroidAlarm() ? (
-                <button
-                  className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm hover:bg-indigo-500 active:scale-[.98] transition"
-                  onClick={onIOSBoardOnce}
-                >
-                  차 타기 {boardPreMin}분 전 알람 만들기 (단일)
-                </button>
-              ) : (
-                <div className="text-xs text-gray-400">
-                  * 아이폰 단축어 또는 교번 안드로이드 앱에서 지원됩니다.
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="text-xs text-gray-400">
-        * iOS 단축어 이름: <b>교번-알람-만들기</b>
-        <br />
-        &nbsp;&nbsp;*반드시 iOS 단축어 추가 후 실행됩니다*
+            {canMake && (
+              <button className="ui-btn ghost" style={{ marginTop: 10 }} onClick={onIOSBoardOnce}>
+                {boardAlarmTime ? fmtHMfromDate(boardAlarmTime) : ""} 알람 만들기
+              </button>
+            )}
+            <div className="ui-note" style={{ textAlign: "left" }}>출근 1시간 뒤를 차 타는 시각으로 잡아요 (후반사업 시각 데이터를 모으는 중)</div>
+          </section>
+        </>
+      )}
+      <div className="ui-note">
+        아이폰 단축어 「교번-알람-만들기」로 만들어요 ·{" "}
+        <a href="https://www.icloud.com/shortcuts/f9a1d7ce2f8545768ee494b47bc40a15" target="_blank" rel="noopener noreferrer">
+          단축어 받기
+        </a>
       </div>
     </div>
   );

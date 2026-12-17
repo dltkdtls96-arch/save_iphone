@@ -36,8 +36,8 @@ const ALL_DEPOTS = ["안심", "월배", "경산", "문양"];
 
 // ⭐ 내장 통합 교번 데이터 ZIP 경로 (public/data/gb_data.zip)
 // Vite 가 public/ 폴더를 루트로 서빙하므로 "/data/gb_data.zip" 으로 접근됨
-const DATA_DOWNLOAD_URL = "/data/gb_data.zip"; // 2027.1.1부터 (새 교번)
-const DATA_DOWNLOAD_URL_OLD = "/data/gb_data_old.zip"; // 2026.12월까지 (기존 교번)
+const DATA_DOWNLOAD_URL = `${import.meta.env.BASE_URL}data/gb_data.zip`; // 2027.1.1부터 (새 교번)
+const DATA_DOWNLOAD_URL_OLD = `${import.meta.env.BASE_URL}data/gb_data_old.zip`; // 2026.12월까지 (기존 교번)
 const BUNDLED_CHOICES = [
   { key: "old", title: "📅 12월까지", sub: "기존 교번" },
   { key: "new", title: "🆕 2027.1.1부터", sub: "새 교번" },
