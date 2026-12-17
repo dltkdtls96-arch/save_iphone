@@ -2825,7 +2825,7 @@ export default function App() {
       >
         {/* 홈 탭 — 오늘 카드 + 화면 높이에 맞춘 달력 */}
         {selectedTab === "home" && (
-          <VPager page={homePage} onPage={setHomePage} hint="위로 밀면 그날 전체 교번" first={
+          <VPager page={homePage} onPage={setHomePage} first={
           <div className="ui-screen" ref={homeWrapRef}>
             <div className="ui-between" style={{ height: 40 }}>
               <h1 className="ui-h1">
@@ -3073,7 +3073,7 @@ export default function App() {
             </div>
             {vpH >= 700 && (
               <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", marginTop: 5 }}>
-                누르면 그날 근무 · 꾹 누르면 근무 변경 · 좌우로 달 이동
+                누르면 그날 근무 · 꾹 눌러 변경 · 좌우로 달 · 위로 밀면 전체
               </div>
             )}
           </div>}
@@ -4208,6 +4208,15 @@ function CompareWeeklyBoard({
   setSelectedTab,
   forceMode,
 }) {
+  // 이름·소속 → 전화번호 (인원·전화번호 편집 반영)
+  const phoneOf = React.useCallback(
+    (name, depot) => {
+      const common = commonMap?.[DEPOT_TO_ZIP_KEY[depot] || depot];
+      const i = (common?.names || []).indexOf(name);
+      return String((i >= 0 && common?.phones?.[i]) || "").trim();
+    },
+    [commonMap]
+  );
   const isOverridden = React.useCallback(
     (name, depot, date) => {
       const iso = fmt(stripTime(new Date(date)));
@@ -4871,7 +4880,7 @@ function CompareWeeklyBoard({
         )}
       </div>
       {groupMode === "live" ? (
-        <CrewLive {...{ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet }} />
+        <CrewLive {...{ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, phoneOf }} />
       ) : (
       <>
       <div className="ui-chiprow" data-no-gesture>
@@ -4993,6 +5002,7 @@ function CompareWeeklyBoard({
                         {isOverridden(name, depot, d) && <i className="dot" />}
                         <b className={"k-" + k}>{lab}</b>
                         {work && <span>{t.in}</span>}
+                        {work && t.out && t.out !== "-" && <span className="out">{t.out}</span>}
                       </button>
                     );
                   })}

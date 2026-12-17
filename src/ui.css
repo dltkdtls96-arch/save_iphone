@@ -580,8 +580,8 @@ html[data-theme="light"] .ui-subbody [class*="text-cyan-3"] { color: #0369a1 !im
 
 /* 칸(네모 박스)을 배경과 조금 더 구분 */
 html[data-theme="dark"] .ui-rchip:not(.colored), html[data-theme="dark"] .ui-cell:not(.out) {
-  background: color-mix(in srgb, var(--cell-bg) 91%, #ffffff) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+  background: color-mix(in srgb, var(--cell-bg) 92%, var(--text-main)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent) !important;
 }
 html:not([data-theme="dark"]) .ui-rchip:not(.colored), html:not([data-theme="dark"]) .ui-cell:not(.out) {
   background: var(--cell-bg) !important;
@@ -949,3 +949,90 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .cl-ho-pp { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
 .cl-ho-pp .arr { color: var(--text-muted); font-weight: 800; }
 .cm-grid2.one { grid-template-columns: minmax(0, 1fr); }
+
+/* ───────── v2.24 지도 머리 (스크롤하면 시각줄·탭만 남음) ───────── */
+.cl-stk1, .cl-stk2 {
+  position: sticky; z-index: 7;
+  margin-left: calc(-1 * var(--ui-pad)); margin-right: calc(-1 * var(--ui-pad));
+  padding-left: var(--ui-pad); padding-right: var(--ui-pad);
+  background: color-mix(in srgb, var(--bg-base) 84%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+}
+/* 스크롤 영역 위쪽 여백까지 덮어서 위로 내용이 비치지 않게 */
+.cl-stk1 { top: calc(-1 * var(--cl-pad, 10px)); padding-top: calc(var(--cl-pad, 10px) + 2px); margin-top: -6px; padding-bottom: 6px; }
+.cl-stk2 { top: calc(var(--cl-stk1, 60px) - var(--cl-pad, 10px)); padding-top: 2px; padding-bottom: 8px; transition: box-shadow .2s ease; }
+.cl-stk2 .ui-seg { margin-top: 0; }
+.cl-stk2 .ui-seg > button { padding: 0 2px; }
+.cl-stk2.stuck { box-shadow: 0 1px 0 var(--border-soft); }
+.cl-tbar2 + .cl-stk2 { margin-top: 2px; }
+.cl-tbar { gap: 8px; padding: 6px 8px 6px 10px; }
+.cl-clock { flex-direction: row; align-items: center; gap: 6px; font-size: calc(21px * var(--ui-fs, 1)); }
+.cl-clock .ui-badge { margin-top: 0; }
+.cl-kpbtn { flex: none; width: 30px; height: 34px; border-radius: 10px; background: var(--surface-2); color: var(--text-main); font-size: 19px; font-weight: 800; display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.cl-kpbtn:active, .cl-step:active, .cl-kp:active { transform: scale(.94); }
+.cl-tbar .cl-range { min-width: 60px; }
+@media (max-width: 360px) { .cl-clock { font-size: calc(18px * var(--ui-fs, 1)); } .cl-clock .ui-badge { display: none; } }
+
+/* 시각 슬라이더: 테마 강조색 + 유리 느낌 손잡이 */
+.cl-range, .cl-rule input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 30px; }
+.cl-range::-webkit-slider-runnable-track, .cl-rule input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 22%, var(--surface-2));
+}
+.cl-range::-moz-range-track, .cl-rule input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+.cl-range::-webkit-slider-thumb, .cl-rule input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%;
+  background: color-mix(in srgb, var(--card-strong) 70%, var(--accent));
+  border: 2px solid var(--accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent);
+}
+.cl-range::-moz-range-thumb, .cl-rule input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--card-strong) 70%, var(--accent)); border: 2px solid var(--accent); }
+
+/* 강조색 위 글씨 (자동 테마면 밝은 강조색에 검은 글씨) */
+:root { --on-accent: #ffffff; }
+html[data-ui-gen] .ui-btn.primary, html[data-ui-gen] .cl-kp.on b, html[data-ui-gen] .cl-kp.on span { color: var(--on-accent) !important; }
+
+/* 유리 느낌: 카드 위쪽 얇은 빛 + 탭바 반투명 */
+html[data-theme="dark"] .ui-card, html[data-theme="dark"] .cl-card, html[data-theme="dark"] .cl-tbar, html[data-theme="dark"] .ui-today {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--text-main) 4%, transparent), transparent 40%);
+}
+html:not(#_) nav.ui-tabbar { background: color-mix(in srgb, var(--tabbar-bg) 82%, transparent) !important; -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); }
+
+/* 테마 직접 만들기 */
+.ui-swatch .bgchip.custom { position: relative; }
+.ui-swatch .bgchip.custom em { font-style: normal; font-weight: 800; font-size: 15px; color: var(--accent); margin-left: 2px; }
+.ui-custom { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ui-custom label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); font-weight: 700; color: var(--text-main); }
+.ui-custom input[type="color"] { width: 34px; height: 34px; border: 0; padding: 0; border-radius: 10px; background: none; overflow: hidden; }
+.ui-custom input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.ui-custom input[type="color"]::-webkit-color-swatch { border: 1px solid var(--border-strong); border-radius: 10px; }
+.ui-custom small { grid-column: 1 / -1; font-size: 11px; color: var(--text-sub); }
+
+/* 그룹 주간표: 출근 · 퇴근 */
+.ui-grow .gc span.out { color: var(--text-muted); }
+
+/* 지도 사람 창: 전화 · 문자 */
+.cl-phone { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.cl-phone .num { flex: 1; min-width: 0; font-size: calc(14px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-sub); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-phbtn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--surface-2); color: var(--text-main); font-size: calc(13.5px * var(--ui-fs, 1)); font-weight: 800; text-decoration: none; }
+.cl-phbtn.call { background: var(--accent); color: var(--on-accent, #fff); }
+.cl-phbtn:active { transform: scale(.95); }
+
+/* 나 카드: 운전 중이면 회차 여유 · 교대 상대 */
+.cl-drv { margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--card-strong) 70%, transparent); }
+.cl-drv-m { display: flex; align-items: baseline; gap: 8px; font-size: calc(15px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); }
+.cl-drv-m b { margin-left: auto; flex: none; color: var(--accent); font-size: calc(13px * var(--ui-fs, 1)); }
+.cl-drv small { display: block; margin-top: 2px; font-size: calc(12px * var(--ui-fs, 1)); color: var(--text-sub); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 설정 선택 버튼 — 테마색 따라감 */
+.ui-optbtn { background: var(--surface-2); color: var(--text-main); border: 1px solid var(--border-soft); transition: background .15s, border-color .15s; }
+.ui-optbtn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+/* 설정 하위 화면 머리: 스크롤 영역 위 여백까지 덮어서 아래 내용이 위로 삐져나오지 않게 + 유리 느낌 */
+.ui-scroll > .ui-subhead, .ui-subhead {
+  top: -10px; margin-top: -10px; padding-top: 10px;
+  margin-left: calc(-1 * var(--ui-pad)); margin-right: calc(-1 * var(--ui-pad));
+  padding-left: var(--ui-pad); padding-right: var(--ui-pad);
+  background: color-mix(in srgb, var(--bg-base) 86%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+}
+.ui-fontcat { font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin: 6px 2px 5px; }

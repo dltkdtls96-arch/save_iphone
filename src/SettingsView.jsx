@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import PasswordSettings from "./lock/PasswordSettings";
-import { FONT_SCALES, FONTS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs } from "./uiPrefs";
+import { FONT_SCALES, FONTS, FONT_CATS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs, preloadFonts } from "./uiPrefs";
 import {
   saveCommonDataToDB,
   fetchKoreanHolidaysDetailed,
@@ -1440,10 +1440,11 @@ function HolidaySourceInfo() {
 // 설정 › 화면: 글자 크기 · 글꼴 (바로 적용, 이 폰에만 저장)
 function TextPrefsCard({ theme }) {
   const p = useUiPrefs();
+  React.useEffect(() => {
+    preloadFonts();
+  }, []);
   const dark = theme === "dark";
-  const btn = (on) =>
-    "flex-1 min-w-0 px-1 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap " +
-    (on ? "bg-indigo-500/10 border-indigo-500 text-indigo-400" : "bg-gray-800 border-gray-700 text-gray-300");
+  const btn = (on) => "ui-optbtn flex-1 min-w-0 px-1 py-2 rounded-xl text-xs font-semibold whitespace-nowrap" + (on ? " on" : "");
   return (
     <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
       {[
@@ -1475,7 +1476,43 @@ function TextPrefsCard({ theme }) {
                 {o.label}
               </button>
             ))}
+            {(() => {
+              const ck = g.mode === "dark" ? "cd" : "cl";
+              const cu = p[ck] || (g.mode === "dark" ? { bg: "#1b1f2a", accent: "#6aa8ff" } : { bg: "#eef1f5", accent: "#2f6feb" });
+              return (
+                <button
+                  type="button"
+                  className="ui-swatch"
+                  aria-pressed={p[g.key] === "custom"}
+                  onClick={() => setUiPrefs({ [g.key]: "custom", [ck]: cu })}
+                >
+                  <span className="bgchip custom" style={{ background: cu.bg }}>
+                    <i style={{ background: cu.accent }} />
+                    <em>+</em>
+                  </span>
+                  직접 만들기
+                </button>
+              );
+            })()}
           </div>
+          {p[g.key] === "custom" && (() => {
+            const ck = g.mode === "dark" ? "cd" : "cl";
+            const cu = p[ck] || (g.mode === "dark" ? { bg: "#1b1f2a", accent: "#6aa8ff" } : { bg: "#eef1f5", accent: "#2f6feb" });
+            const set = (k, v) => setUiPrefs({ [ck]: { ...cu, [k]: v } });
+            return (
+              <div className="ui-custom">
+                <label>
+                  <input type="color" value={cu.bg} onChange={(e) => set("bg", e.target.value)} />
+                  <span>배경 색</span>
+                </label>
+                <label>
+                  <input type="color" value={cu.accent} onChange={(e) => set("accent", e.target.value)} />
+                  <span>강조 색</span>
+                </label>
+                <small>두 가지만 고르면 카드·칸·글씨·테두리·주간/야간 색은 잘 보이게 자동으로 맞춰져요</small>
+              </div>
+            );
+          })()}
         </div>
       ))}
       <div className="-mt-1 mb-3 text-[11px] text-gray-400">라이트·다크 각각 골라 두면 모드를 바꿀 때 자동으로 바뀌어요 · 큰 점 = 강조 색, 작은 점 = 주간·야간·대기</div>
@@ -1488,8 +1525,11 @@ function TextPrefsCard({ theme }) {
         ))}
       </div>
       <div className="font-semibold mt-3 mb-2">글꼴</div>
-      <div className="flex gap-1.5">
-        {FONTS.map((o) => (
+      {FONT_CATS.map((cat) => (
+      <div key={cat.k} className="mb-2">
+      <div className="ui-fontcat">{cat.label}</div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {FONTS.filter((o) => o.cat === cat.k).map((o) => (
           <button
             key={o.v}
             type="button"
@@ -1501,6 +1541,8 @@ function TextPrefsCard({ theme }) {
           </button>
         ))}
       </div>
+      </div>
+      ))}
       <div className="mt-3 p-2.5 rounded-xl bg-gray-800 text-gray-300" style={{ lineHeight: 1.5 }}>
         <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-day)" }}>10D</span>{" "}
         <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-night)" }}>34D</span>{" "}
@@ -1508,7 +1550,7 @@ function TextPrefsCard({ theme }) {
         <span style={{ fontSize: "calc(14px * var(--ui-fs, 1))", fontWeight: 700 }}>출근 07:28 · 퇴근 17:31</span>
         <div style={{ fontSize: "calc(12px * var(--ui-fs, 1))" }}>미리보기 · 이 폰에만 저장돼요</div>
       </div>
-      <div className="mt-2 text-[11px] text-gray-400">프리텐다드·나눔고딕은 처음 한 번 인터넷으로 받아요.</div>
+      <div className="mt-2 text-[11px] text-gray-400">글꼴은 처음 한 번 인터넷으로 받아요 · 작게 보이는 손글씨체는 자동으로 조금 크게 보여줘요</div>
     </div>
   );
 }
