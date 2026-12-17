@@ -105,11 +105,19 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     } catch {}
     setRuleTick((x) => x + 1);
   };
+  // 다른 날 미리 보기: 0 = 오늘
+  const [dayOff, setDayOff] = React.useState(0);
+  const [dayKey, setDayKey] = React.useState(() => new Date().toDateString());
+  React.useEffect(() => {
+    const id = setInterval(() => setDayKey(new Date().toDateString()), 60000);
+    return () => clearInterval(id);
+  }, []);
   const today = React.useMemo(() => {
     const d = date ? new Date(date) : new Date();
     d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + dayOff);
     return d;
-  }, [date ? new Date(date).toDateString() : ""]);
+  }, [date ? new Date(date).toDateString() : "", dayOff, dayKey]);
   const tomorrowType = React.useMemo(() => {
     const d = new Date(today);
     d.setDate(d.getDate() + 1);
@@ -736,6 +744,22 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     return out.sort((a, b) => (b.sure ? 1 : 0) - (a.sure ? 1 : 0) || tw(a.p) - tw(b.p) || b.stay - a.stay);
   }, [me, now, t, tags]);
 
+  // 날짜 바꾸기: 다른 날이면 그날 내 첫 일정으로
+  const dayJumpRef = React.useRef(false);
+  const goDay = (d) => {
+    const n = dayOff + d;
+    setDayOff(n);
+    if (n === 0) setLive(true);
+    else {
+      setLive(false);
+      dayJumpRef.current = true;
+    }
+  };
+  React.useEffect(() => {
+    if (!dayJumpRef.current) return;
+    dayJumpRef.current = false;
+    setT(keyPoints.length ? Math.max(0, Math.round(keyPoints[0].t)) : 480);
+  }, [keyPoints]);
   // 슬라이더 범위: 내 근무 앞뒤 30분 (근무 없으면 하루 전체) → 같은 길이에서 더 섬세하게
   const win = React.useMemo(() => {
     if (keyPoints.length >= 2) {
@@ -777,8 +801,21 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       {extraTop}
       {/* 고정 머리: 시각 · 탭 · 검색 */}
       <div className="cl-sticky">
+        <div className="cl-day" data-no-gesture>
+          <button type="button" aria-label="전날" onClick={() => goDay(-1)}>
+            ‹
+          </button>
+          <span>
+            {today.getMonth() + 1}월 {today.getDate()}일 ({"일월화수목금토"[today.getDay()]})
+            {me?.dia ? <b> · 나 {me.dia}</b> : null}
+            <em className={dayOff === 0 ? "on" : ""}>{dayOff === 0 ? "오늘" : dayOff === 1 ? "내일" : dayOff === -1 ? "어제" : dayOff > 0 ? `${dayOff}일 뒤` : `${-dayOff}일 전`}</em>
+          </span>
+          <button type="button" aria-label="다음날" onClick={() => goDay(1)}>
+            ›
+          </button>
+        </div>
         <div className="cl-tbar">
-          <button type="button" className="cl-clock" onClick={() => setLive(true)}>
+          <button type="button" className="cl-clock" onClick={() => (setDayOff(0), setLive(true))}>
             {hm(t)}
             <span className={"ui-badge" + (live ? "" : " go")}>{live ? "지금" : "지금으로"}</span>
           </button>
