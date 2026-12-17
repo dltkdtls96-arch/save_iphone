@@ -276,10 +276,8 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
       const n0 = out.length;
       const a = goToStation(out, nSite, day, t, dep - 8, opts.preferBus);
       if (opts.car === "maybe") for (let i = n0; i < out.length; i++) if (out[i].type === "BUS") out[i].text += " (자기차일 수도)";
-      // 셔틀 전 기지 대기
-      const firstBusSeg = out.length && out[out.length - 2];
-      if (firstBusSeg && firstBusSeg.type === "B_BUS" && firstBusSeg.s > t)
-        out.splice(out.length - 2, 0, { s: t, e: firstBusSeg.s, site: nSite, type: "B_WAIT", text: opts.start || "기지", conf: 1 });
+      // 셔틀(또는 셔틀 없이 이동) 전까지 기지에 있음
+      if (out[n0] && out[n0].s > t) out.splice(n0, 0, { s: t, e: out[n0].s, site: nSite, type: "B_WAIT", text: opts.start || "기지", conf: 1 });
       if (!opts.start && out.length >= 3) {
         // 기지에 막 들어온 경우: 식사 여부
       }
@@ -422,11 +420,9 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
       seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       chain(out, day, morning, depot, f.from, wake, { start: "기상 · 기지" });
     } else if (fSite) {
+      // 비번인데 역에서 승계로 시작: 기지에서 자고 출근처럼 셔틀로 역에 나감 (첫 셔틀 전이면 걸어서/차량)
       seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
-      const a = Math.max(wake + 15, f.dep - 20);
-      seg(out, wake, a - 10, fSite, "B_WAIT", "기상 · 기지", 1);
-      seg(out, a - 10, a, fSite, "BUS", "역으로 이동", 1);
-      chain(out, day, morning, depot, f.from, a, { start: "대기실" });
+      chain(out, day, morning, depot, BASE_OF[fSite], wake, { start: "기상 · 기지" });
     } else {
       seg(out, 0, f.dep - 15, null, "SLEEP", `${f.from} 주박`, 1, { where: f.from });
       chain(out, day, morning, depot, f.from, f.dep - 15, { start: `${f.from} 승강장` });
