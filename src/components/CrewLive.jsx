@@ -51,8 +51,11 @@ const STAFF_DEFAULT = {
     병: ["남태문", "박정식", "김현우"],
   },
   월배: { guide: [], 갑: [], 을: [], 병: [] },
-  opsDayStart: 540, // 운용 주간 시작 09:00
-  opsDayEnd: 1080, // 운용 주간 끝 18:00
+  // 운용 근무 시간 (분) — 주간 08:40~18:00, 야간 17:40~다음날 09:00
+  opsDayIn: 520,
+  opsDayOut: 1080,
+  opsNightIn: 1060,
+  opsNightOut: 540,
 };
 const loadStaff = () => {
   try {
@@ -398,13 +401,18 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             ) : null;
           })()}
           {(() => {
-            // 지금 운용실에 있는 반: 주간 시작 전이면 어제 야간반
-            const ds = staff.opsDayStart ?? 540,
-              de = staff.opsDayEnd ?? 1080;
+            // 지금 운용실에 있는 반 (교대 시간엔 두 반 다)
+            const S = (k) => staff[k] ?? STAFF_DEFAULT[k];
             const y = new Date(today);
             y.setDate(y.getDate() - 1);
-            const cur = t < ds ? { team: opsTeams(y).night, shift: "야간" } : t < de ? { team: ops.day, shift: "주간" } : { team: ops.night, shift: "야간" };
-            const opsNames = staff[site]?.[cur.team] || [];
+            const shifts = [];
+            if (t < S("opsNightOut")) shifts.push({ team: opsTeams(y).night, shift: "야간" });
+            if (t >= S("opsDayIn") && t < S("opsDayOut")) shifts.push({ team: ops.day, shift: "주간" });
+            if (t >= S("opsNightIn")) shifts.push({ team: ops.night, shift: "야간" });
+            const cur = shifts.length
+              ? { team: shifts.map((x) => x.team).join("·"), shift: shifts.map((x) => x.shift).join("→") }
+              : { team: "", shift: "근무 없음" };
+            const opsNames = shifts.flatMap((x) => staff[site]?.[x.team] || []);
             const gOpen = site === "안심" && guideOpen(today, holidaySet, t);
             const gNames = staff[site]?.guide || [];
             return (
@@ -412,7 +420,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 <div className="cm-room staff">
                   <div className="cm-room-h">
                     <span>
-                      <Building2 size={12} /> 운용실 · {cur.shift} {cur.team}반
+                      <Building2 size={12} /> 운용실 · {cur.shift} {cur.team ? `${cur.team}반` : ""}{shifts.length > 1 ? " (교대 중)" : ""}
                     </span>
                     <small>{opsNames.length || ""}</small>
                   </div>
@@ -1221,33 +1229,30 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             </div>
           ))}
           <div className="cl-staffgrp">
-            <div className="cl-lgrp-h">운용 주간 근무 시간</div>
-            <div className="cl-staffrow two">
-              <label>
-                <span>시작</span>
-                <input
-                  className="ui-input"
-                  type="time"
-                  defaultValue={hm(staff.opsDayStart ?? 540)}
-                  onChange={(e) => {
-                    const [h, m] = e.target.value.split(":").map(Number);
-                    if (!isNaN(h)) setStaff((prev) => ({ ...prev, opsDayStart: h * 60 + (m || 0) }));
-                  }}
-                />
-              </label>
-              <label>
-                <span>끝</span>
-                <input
-                  className="ui-input"
-                  type="time"
-                  defaultValue={hm(staff.opsDayEnd ?? 1080)}
-                  onChange={(e) => {
-                    const [h, m] = e.target.value.split(":").map(Number);
-                    if (!isNaN(h)) setStaff((prev) => ({ ...prev, opsDayEnd: h * 60 + (m || 0) }));
-                  }}
-                />
-              </label>
-            </div>
+            <div className="cl-lgrp-h">운용 근무 시간</div>
+            {[
+              ["opsDayIn", "주간 출근"],
+              ["opsDayOut", "주간 퇴근"],
+              ["opsNightIn", "야간 출근"],
+              ["opsNightOut", "야간 퇴근 (다음날)"],
+            ].reduce((rows, x, i) => (i % 2 ? rows[rows.length - 1].push(x) : rows.push([x]), rows), []).map((row) => (
+              <div key={row[0][0]} className="cl-staffrow two">
+                {row.map(([k, lb]) => (
+                  <label key={k}>
+                    <span>{lb}</span>
+                    <input
+                      className="ui-input"
+                      type="time"
+                      defaultValue={hm(staff[k] ?? STAFF_DEFAULT[k])}
+                      onChange={(e) => {
+                        const [h, m] = e.target.value.split(":").map(Number);
+                        if (!isNaN(h)) setStaff((prev) => ({ ...prev, [k]: h * 60 + (m || 0) }));
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            ))}
           </div>
           <div className="cl-note">갑·을·병반은 21일 주기로 주간 1주씩 돌고, 야간은 나머지 두 반이 하루씩 번갈아요. 이 폰에만 저장돼요.</div>
           <div style={{ height: 16 }} />
