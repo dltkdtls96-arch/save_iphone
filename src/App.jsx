@@ -34,6 +34,8 @@ import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import NameGroups from "./components/ui/NameGroups";
 import VPager from "./components/ui/VPager";
+import DayCarousel from "./components/ui/DayCarousel";
+import FitBox from "./components/ui/FitBox";
 import CrewLive from "./components/CrewLive";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
@@ -559,7 +561,23 @@ function useDaySwipeHandlers() {
     el.style.transition = anim ? `transform ${SNAP}ms ease-out` : "none";
     el.style.transform = x ? `translateX(${x}px)` : "";
   };
+  // React 의 touchmove 는 passive 라 가로로 밀 때 세로 스크롤이 같이 일어나 제스처가 끊길 수 있음
+  // → 진짜(non-passive) 리스너를 한 번 붙여 가로로 잡혔을 때만 스크롤을 막음
+  const nativeRef = React.useRef(null);
+  const ensureNative = () => {
+    const el = ref.current;
+    if (!el || nativeRef.current === el) return;
+    nativeRef.current = el;
+    el.addEventListener(
+      "touchmove",
+      (ev) => {
+        if (stateRef.current.lock === "h" && ev.cancelable) ev.preventDefault();
+      },
+      { passive: false }
+    );
+  };
   const onStart = (e) => {
+    ensureNative();
     if (e.target.closest("[data-no-gesture]")) return;
     if (e.touches.length > 1) {
       stateRef.current.lock = "x"; // 두 손가락(확대)은 날짜 넘기기 아님
@@ -607,10 +625,12 @@ function useDaySwipeHandlers() {
     const go = Math.abs(dx) > TH || Math.abs(vx) > VEL;
     stateRef.current = { x: 0, y: 0, lock: null };
     if (go && dx !== 0) {
+      // 지금 날은 밀린 쪽으로 빠지고, 새 날은 반대쪽에서 들어옴
       setX(dx < 0 ? -width : width, true);
       setTimeout(() => {
         (dx < 0 ? onNext : onPrev)?.();
-        setX(0, false);
+        setX(dx < 0 ? width * 0.6 : -width * 0.6, false);
+        requestAnimationFrame(() => requestAnimationFrame(() => setX(0, true)));
       }, SNAP);
     } else setX(0, true);
   };
@@ -1992,7 +2012,8 @@ export default function App() {
     return [...rosterAt(date)].sort((a, b) => seqOf(a) - seqOf(b));
   }
 
-  const diaGridRows = useMemo(() => {
+  // 날짜별 DIA 순 목록 (옆 날짜 미리보기에도 씀)
+  function buildDiaGridRows(selectedDate) {
     if (!nameList?.length) return [];
     const yester = getYesterday(selectedDate);
     const entries = nameList.map((name) => {
@@ -2095,7 +2116,8 @@ export default function App() {
         return { name, row: { ...row, dia: displayDia } };
       }
     );
-  }, [
+  }
+  const diaGridRows = useMemo(() => buildDiaGridRows(selectedDate), [
     nameList,
     selectedDate,
     selectedDepot,
@@ -2760,7 +2782,7 @@ export default function App() {
   }
 
   // 전체 탭 칸 목록
-  const toRosterEntries = (src, q = "") =>
+  const toRosterEntries = (src, q = "", date = selectedDate) =>
     src
       .map(({ name, row }) => ({
         name,
@@ -2771,10 +2793,10 @@ export default function App() {
             : typeof row.dia === "number"
             ? `${row.dia}D`
             : String(row.dia).replace(/\s+/g, ""),
-        kind: dayKindOf(row, selectedDate),
-        shownName: displayName(name, selectedDate),
-        overridden: hasOverride(selectedDepot, selectedDate, name),
-        nameOv: hasNameOverride(selectedDepot, selectedDate, name),
+        kind: dayKindOf(row, date),
+        shownName: displayName(name, date),
+        overridden: hasOverride(selectedDepot, date, name),
+        nameOv: hasNameOverride(selectedDepot, date, name),
       }))
       .filter((e) => !q || e.name.includes(q) || String(e.shownName).includes(q));
   const rosterEntries = (() => {
@@ -2798,6 +2820,19 @@ export default function App() {
     selectedTab === "route" || selectedTab === "home"
       ? toRosterEntries(orderMode === "dia" ? diaGridRows : orderMode === "name" ? nameGridRows : rosterBySeqAt(selectedDate))
       : [];
+  // 전날·다음날 (손가락 따라 같이 보이게)
+  const rowsByOrder = (date) =>
+    orderMode === "dia"
+      ? buildDiaGridRows(date)
+      : orderMode === "name"
+      ? [...rosterAt(date)].sort((a, b) => String(a.name).localeCompare(String(b.name), "ko"))
+      : rosterBySeqAt(date);
+  const needNb = selectedTab === "route" || selectedTab === "home" || selectedTab === "roster";
+  const dPrev = React.useMemo(() => addDaysSafe(selectedDate, -1), [selectedDate]);
+  const dNext = React.useMemo(() => addDaysSafe(selectedDate, 1), [selectedDate]);
+  const nbQ = selectedTab === "roster" ? String(rosterSearch || "").replace(/\s+/g, "") : "";
+  const prevEntries = needNb ? toRosterEntries(rowsByOrder(dPrev), nbQ, dPrev) : [];
+  const nextEntries = needNb ? toRosterEntries(rowsByOrder(dNext), nbQ, dNext) : [];
   const allOrderSeg = (
     <div className="ui-seg ui-vseg" role="tablist" aria-label="정렬" data-no-gesture style={{ "--i": ["person", "dia", "name"].indexOf(orderMode), "--n": 3 }}>
       {[
@@ -3100,30 +3135,29 @@ export default function App() {
             <>
               <div className="ui-vtop">
                 <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
-                <small>누르면 행로표 · 좌우로 날짜 · 아래로 밀면 달력</small>
               </div>
               {allOrderSeg}
-              <RosterBoard
-                key={`hr-${fmt(selectedDate)}-${orderMode}`}
-                entries={dayRosterEntries}
-                grouped={orderMode === "dia"}
-                bySurname={orderMode === "name"}
-                myName={myName}
-                highlightMap={highlightMap}
-                swipe={{
-                  ref: swipeHomeAll.ref,
-                  onStart: swipeHomeAll.onStart,
-                  onMove: swipeHomeAll.onMove,
-                  onEnd: swipeHomeAll.onEnd(goPrevDay, goNextDay),
-                  style: swipeHomeAll.style,
-                }}
-                onTap={(e) => {
+              {(() => {
+                const tapH = (e) => {
                   setRouteTargetName(e.name === myName ? "" : e.name);
                   setRoutePage(0);
                   setHomePage(0);
                   setSelectedTab("route");
-                }}
-              />
+                };
+                const mk = (ents, k) => (
+                  <RosterBoard key={k} entries={ents} grouped={orderMode === "dia"} bySurname={orderMode === "name"} myName={myName} highlightMap={highlightMap} onTap={tapH} />
+                );
+                return (
+                  <DayCarousel
+                    dayKey={fmt(selectedDate)}
+                    onPrev={goPrevDay}
+                    onNext={goNextDay}
+                    prev={mk(prevEntries, `hp-${fmt(dPrev)}-${orderMode}`)}
+                    cur={mk(dayRosterEntries, `hr-${fmt(selectedDate)}-${orderMode}`)}
+                    next={mk(nextEntries, `hn-${fmt(dNext)}-${orderMode}`)}
+                  />
+                );
+              })()}
             </>
           } />
         )}
@@ -3230,23 +3264,8 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  <RosterBoard
-                    key={`rb-${fmt(selectedDate)}-${orderMode}`}
-                    entries={rosterEntries}
-                    grouped={orderMode === "dia"}
-                    bySurname={orderMode === "name"}
-                    editMode={rosterEditMode}
-                    myName={myName}
-                    highlightMap={highlightMap}
-                    short={short}
-                    swipe={{
-                      ref: swipeRosterP0.ref,
-                      onStart: swipeRosterP0.onStart,
-                      onMove: swipeRosterP0.onMove,
-                      onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
-                      style: swipeRosterP0.style,
-                    }}
-                    onTap={(e, ev) => {
+                  {(() => {
+                    const tapA = (e, ev) => {
                       if (rosterEditMode) {
                         openPersonEditModal(e.name, e.row);
                         return;
@@ -3266,11 +3285,36 @@ export default function App() {
                         setRouteTargetName(e.name === myName ? "" : e.name);
                         triggerRouteTransition();
                       }, 120);
-                    }}
-                  />
-                  <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
-                    {rosterEditMode ? "칸을 누르면 교번·이름을 바꿀 수 있어요" : "이름을 누르면 그 사람 행로표 · 좌우로 밀면 날짜 이동"}
-                  </div>
+                    };
+                    const mk = (ents, k) => (
+                      <RosterBoard
+                        key={k}
+                        entries={ents}
+                        grouped={orderMode === "dia"}
+                        bySurname={orderMode === "name"}
+                        editMode={rosterEditMode}
+                        myName={myName}
+                        highlightMap={highlightMap}
+                        short={short}
+                        onTap={tapA}
+                      />
+                    );
+                    return (
+                      <DayCarousel
+                        dayKey={fmt(selectedDate)}
+                        onPrev={goPrevDay}
+                        onNext={goNextDay}
+                        prev={mk(prevEntries, `rbp-${fmt(dPrev)}-${orderMode}`)}
+                        cur={mk(rosterEntries, `rb-${fmt(selectedDate)}-${orderMode}`)}
+                        next={mk(nextEntries, `rbn-${fmt(dNext)}-${orderMode}`)}
+                      />
+                    );
+                  })()}
+                  {rosterEditMode && (
+                    <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
+                      칸을 누르면 교번·이름을 바꿀 수 있어요
+                    </div>
+                  )}
                 </>
               );
             })()}
@@ -3363,18 +3407,28 @@ export default function App() {
                       </div>
                     )}
                   </div>
-                  {!isT && (
-                    <button className="ui-totoday" onClick={() => setSelectedDate(today)}>
-                      오늘로 돌아가기
-                    </button>
+                  {(!isT || (myName && routeTarget !== myName)) && (
+                    <div className="ui-totoday-row">
+                      {myName && routeTarget !== myName && (
+                        <button className="ui-totoday me" onClick={() => setRouteTargetName("")}>
+                          나로 가기
+                        </button>
+                      )}
+                      {!isT && (
+                        <button className="ui-totoday" onClick={() => setSelectedDate(today)}>
+                          오늘로 돌아가기
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               );
             })()}
             <div id="route-panel0" key={`rp-${routePage}`} className="ui-fade" style={{ marginTop: 8 }}>
               {routePage === 0 && (
-                <div
-                  ref={swipeRouteP0.ref}
+                <FitBox
+                  boxRef={swipeRouteP0.ref}
+                  deps={[fmt(selectedDate), routeTarget, myName, fmt(today), routeScale]}
                   onTouchStart={swipeRouteP0.onStart}
                   onTouchMove={swipeRouteP0.onMove}
                   onTouchEnd={swipeRouteP0.onEnd(goPrevDay, goNextDay)}
@@ -3392,7 +3446,7 @@ export default function App() {
                     scale={routeScale}
                     onScaleChange={(v) => setRouteScaleForDepot(selectedDepot, v)}
                   />
-                </div>
+                </FitBox>
               )}
               {routePage === 1 && (
                 <div>
@@ -3427,28 +3481,27 @@ export default function App() {
             <>
               <div className="ui-vtop">
                 <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
-                <small>누르면 행로표 · 좌우로 날짜 · 아래로 밀면 행로</small>
               </div>
               {allOrderSeg}
-              <RosterBoard
-                key={`rr-${fmt(selectedDate)}-${orderMode}`}
-                entries={dayRosterEntries}
-                grouped={orderMode === "dia"}
-                bySurname={orderMode === "name"}
-                myName={myName}
-                highlightMap={highlightMap}
-                swipe={{
-                  ref: swipeRouteAll.ref,
-                  onStart: swipeRouteAll.onStart,
-                  onMove: swipeRouteAll.onMove,
-                  onEnd: swipeRouteAll.onEnd(goPrevDay, goNextDay),
-                  style: swipeRouteAll.style,
-                }}
-                onTap={(e) => {
+              {(() => {
+                const tapR = (e) => {
                   setRouteTargetName(e.name === myName ? "" : e.name);
                   setRoutePage(0);
-                }}
-              />
+                };
+                const mk = (ents, k) => (
+                  <RosterBoard key={k} entries={ents} grouped={orderMode === "dia"} bySurname={orderMode === "name"} myName={myName} highlightMap={highlightMap} onTap={tapR} />
+                );
+                return (
+                  <DayCarousel
+                    dayKey={fmt(selectedDate)}
+                    onPrev={goPrevDay}
+                    onNext={goNextDay}
+                    prev={mk(prevEntries, `rp-${fmt(dPrev)}-${orderMode}`)}
+                    cur={mk(dayRosterEntries, `rr-${fmt(selectedDate)}-${orderMode}`)}
+                    next={mk(nextEntries, `rn-${fmt(dNext)}-${orderMode}`)}
+                  />
+                );
+              })()}
             </>
           } />
         )}
