@@ -2,6 +2,7 @@
 // 시각은 모두 "그날 0시부터 분" (자정 넘으면 1440 이상)
 import TT from "./crewTT.json";
 import TT2 from "./crewTT2.json"; // 2호선 (문양·경산) — 일일열차정보 엑셀에서
+const L2_ST = new Set(TT2.st);
 // 두 노선 다이아를 한 시간표로 (키: 안·월·경·문 + 번호)
 for (const d of Object.keys(TT2.days || {})) TT.days[d] = { ...(TT.days[d] || {}), ...TT2.days[d] };
 import { busList, BUS_RIDE } from "./busTT";
@@ -57,6 +58,8 @@ const siteOfStation = (s) =>
     : s === "문양" || s === "문양기지"
     ? "문양"
     : null;
+// 2호선: 문양 빼고 첫차(05:30 무렵)가 역에서 나가는 곳은 그 역 주박 (영남대 포함)
+const stationSleep = (s) => L2_ST.has(s) && s !== "문양";
 const isBase = (s) => s === "안심기지" || s === "월배기지" || s === "경산승무사업소" || s === "문양기지";
 
 // 장소 종류 (보드 순서)
@@ -516,7 +519,7 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     if (isBase(f.from)) {
       seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       chain(out, day, morning, depot, f.from, wake, { start: "기상 · 기지" });
-    } else if (fSite) {
+    } else if (fSite && !stationSleep(f.from)) {
       // 비번인데 역에서 승계로 시작: 기지에서 자고 출근처럼 셔틀로 역에 나감 (첫 셔틀 전이면 걸어서/차량)
       // 역 승계면 45분 전 기상 → 30분 전 입력 → 셔틀
       const w2 = f.dep - 45;
@@ -567,7 +570,7 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     const nd = nextDayType || day;
     const { morning } = splitNight(legsOf(key, nd));
     const where = morning[0]?.from || r.loc;
-    const wSite = siteOfStation(where);
+    const wSite = stationSleep(where) ? null : siteOfStation(where);
     if (wSite) {
       if (!isBase(r.loc) && siteOfStation(r.loc)) {
         // 내린 뒤 셔틀은 퇴근과 같은 규칙 (여유 있으면 대기실 입력 → 첫 셔틀)
