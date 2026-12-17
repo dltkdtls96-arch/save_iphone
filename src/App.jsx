@@ -32,6 +32,7 @@ import PersonEditSheet from "./components/PersonEditSheet";
 import DutySheet from "./components/DutySheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
+import NameGroups from "./components/ui/NameGroups";
 import CrewLive from "./components/CrewLive";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
@@ -2183,6 +2184,14 @@ export default function App() {
     }
   };
   const onCalTouchEnd = (e) => {
+    if (swipeRef.current.lock === "v") {
+      // 달력에서 위로 쓸어올리면 그날 전체 교번
+      const t = e.changedTouches[0];
+      const dy = t.clientY - swipeRef.current.y;
+      swipeRef.current = { x: 0, y: 0, lock: null };
+      if (dy < -70) setHomeRosterOpen(true);
+      return;
+    }
     if (swipeRef.current.lock !== "h") {
       swipeRef.current = { x: 0, y: 0, lock: null };
       return;
@@ -2756,16 +2765,8 @@ export default function App() {
   }
 
   // 전체 탭 칸 목록
-  const rosterEntries = (() => {
-    if (selectedTab !== "roster") return [];
-    const src =
-      orderMode === "dia"
-        ? diaGridRows
-        : orderMode === "name"
-        ? nameGridRows
-        : rosterBySeqAt(selectedDate);
-    const q = String(rosterSearch || "").replace(/\s+/g, "");
-    return src
+  const toRosterEntries = (src, q = "") =>
+    src
       .map(({ name, row }) => ({
         name,
         row,
@@ -2781,7 +2782,19 @@ export default function App() {
         nameOv: hasNameOverride(selectedDepot, selectedDate, name),
       }))
       .filter((e) => !q || e.name.includes(q) || String(e.shownName).includes(q));
+  const rosterEntries = (() => {
+    if (selectedTab !== "roster") return [];
+    const src =
+      orderMode === "dia"
+        ? diaGridRows
+        : orderMode === "name"
+        ? nameGridRows
+        : rosterBySeqAt(selectedDate);
+    return toRosterEntries(src, String(rosterSearch || "").replace(/\s+/g, ""));
   })();
+  // 행로 "전체" · 홈에서 위로 밀면 나오는 그날 전체 교번 (DIA 순)
+  const [homeRosterOpen, setHomeRosterOpen] = useState(false);
+  const dayRosterEntries = (selectedTab === "route" && routePage === 3) || homeRosterOpen ? toRosterEntries(diaGridRows) : [];
 
   const myRowToday = myName ? rowAtDateForNameWithOverride(myName, today) : null;
   const { parsedByDepot: packsForHome, rowAtDateFor: rowForHome } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
@@ -3174,6 +3187,7 @@ export default function App() {
                     key={`rb-${fmt(selectedDate)}-${orderMode}`}
                     entries={rosterEntries}
                     grouped={orderMode === "dia"}
+                    bySurname={orderMode === "name"}
                     editMode={rosterEditMode}
                     myName={myName}
                     highlightMap={highlightMap}
@@ -3219,8 +3233,13 @@ export default function App() {
         {/* 행로 탭 — 행로표 / 출근 알람 / 중간 알람 */}
         {selectedTab === "route" && (
           <div className="ui-scroll" ref={routeWrapRef}>
-            <div className="ui-seg" role="tablist" style={{ "--i": routePage, "--n": 3 }}>
-              {["행로표", "출근 알람", "중간 알람"].map((t, i) => (
+            <div className="ui-seg" role="tablist" style={{ "--i": [0, 3, 1, 2].indexOf(routePage), "--n": 4 }}>
+              {[
+                ["행로표", 0],
+                ["전체", 3],
+                ["출근 알람", 1],
+                ["중간 알람", 2],
+              ].map(([t, i]) => (
                 <button key={t} role="tab" aria-selected={routePage === i} onClick={() => setRoutePage(i)}>
                   {t}
                 </button>
@@ -3324,6 +3343,24 @@ export default function App() {
                     busImageSrc={defaultBusMap[selectedDepot]}
                     scale={routeScale}
                     onScaleChange={(v) => setRouteScaleForDepot(selectedDepot, v)}
+                  />
+                </div>
+              )}
+              {routePage === 3 && (
+                <div>
+                  <div className="ui-muted" style={{ fontSize: 13, margin: "2px 2px 6px" }}>
+                    누르면 그 사람 행로표로
+                  </div>
+                  <RosterBoard
+                    key={`rr-${fmt(selectedDate)}`}
+                    entries={dayRosterEntries}
+                    grouped
+                    myName={myName}
+                    highlightMap={highlightMap}
+                    onTap={(e) => {
+                      setRouteTargetName(e.name === myName ? "" : e.name);
+                      setRoutePage(0);
+                    }}
                   />
                 </div>
               )}
@@ -3537,6 +3574,33 @@ export default function App() {
       </BottomSheet>
 
       <BottomSheet
+        open={homeRosterOpen}
+        onClose={() => setHomeRosterOpen(false)}
+        tall
+        label="그날 전체 교번"
+        head={
+          <div>
+            <div className="ui-sub">위로 쓸어올리면 언제든</div>
+            <div style={{ fontSize: "calc(20px * var(--ui-fs, 1))", fontWeight: 800 }}>
+              {selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체 교번
+            </div>
+          </div>
+        }
+      >
+        <RosterBoard
+          key={`hr-${fmt(selectedDate)}`}
+          entries={dayRosterEntries}
+          grouped
+          myName={myName}
+          highlightMap={highlightMap}
+          onTap={(e) => {
+            setTempName(e.name === myName ? "" : e.name);
+            setHomeRosterOpen(false);
+          }}
+        />
+        <div style={{ height: 16 }} />
+      </BottomSheet>
+      <BottomSheet
         open={!!whoSheet}
         onClose={() => setWhoSheet(false)}
         label="소속·대상 선택"
@@ -3561,8 +3625,11 @@ export default function App() {
           ))}
         </div>
         <div className="ui-lbl">대상 ({nameList.length}명)</div>
-        <div className="ui-namelist" style={{ paddingBottom: 12 }}>
-          {[myName, ...nameList.filter((n) => n !== myName)].filter(Boolean).map((n) => (
+        <NameGroups
+          names={nameList}
+          me={myName}
+          style={{ paddingBottom: 12 }}
+          render={(n) => (
             <button
               key={n}
               style={
@@ -3578,8 +3645,8 @@ export default function App() {
             >
               {n === myName ? `${n} (나)` : n}
             </button>
-          ))}
-        </div>
+          )}
+        />
       </BottomSheet>
       <DutySheet
         open={dutyModal.open}
@@ -5032,18 +5099,23 @@ function CompareWeeklyBoard({
           </label>
           <input className="ui-input" style={{ height: 42 }} placeholder="이름 검색" value={filterText} onChange={(e) => setFilterText(e.target.value)} />
         </div>
-        <div className="ui-namelist" style={{ paddingBottom: 16 }}>
-          {selectableNames.length === 0 && (
+        {selectableNames.length === 0 ? (
+          <div className="ui-namelist" style={{ paddingBottom: 16 }}>
             <span className="ui-muted" style={{ fontSize: 13 }}>
               {filterText.trim() ? "검색 결과가 없어요" : "추가할 사람이 없어요"}
             </span>
-          )}
-          {selectableNames.map((n) => (
-            <button key={`${pickerDepot}::${n}`} onClick={() => addPerson(n, pickerDepot)}>
-              + {n}
-            </button>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <NameGroups
+            names={selectableNames}
+            style={{ paddingBottom: 16 }}
+            render={(n) => (
+              <button key={`${pickerDepot}::${n}`} onClick={() => addPerson(n, pickerDepot)}>
+                + {n}
+              </button>
+            )}
+          />
+        )}
       </BottomSheet>
     </div>
   );
