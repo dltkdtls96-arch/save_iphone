@@ -892,6 +892,39 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     </button>
   );
 
+  // 내가 본선 운전 중일 때만: 앞뒤 열차 (함께 · 본선 탭 둘 다)
+  const neighborsCard = neighbors && neighbors.isNow && (
+            <div className="cl-card">
+              <div className="cl-card-h">
+                <ArrowUpDown size={15} /> 앞뒤 열차 <small>지금 {neighbors.L.no} · {neighbors.ref} 기준</small>
+              </div>
+              {neighbors.ahead ? (
+                <button type="button" className="cl-inc" onClick={() => setOpen(neighbors.ahead.p.id)}>
+                  <span className="eta"><b>앞차</b><small>{Math.round(-neighbors.ahead.gap)}분 먼저</small></span>
+                  <span className="mid">
+                    {neighbors.ahead.leg.no}
+                    {t >= neighbors.ahead.leg.dep && t < neighbors.ahead.leg.arr ? ` · ${trainSpot(neighbors.ahead.leg, t)}` : ""}
+                  </span>
+                  <Chip p={byId.get(neighbors.ahead.p.id)} />
+                </button>
+              ) : (
+                <div className="cl-empty">앞차 없음</div>
+              )}
+              {neighbors.behind ? (
+                <button type="button" className="cl-inc" onClick={() => setOpen(neighbors.behind.p.id)}>
+                  <span className="eta"><b>뒤차</b><small>{Math.round(neighbors.behind.gap)}분 뒤</small></span>
+                  <span className="mid">
+                    {neighbors.behind.leg.no}
+                    {t >= neighbors.behind.leg.dep && t < neighbors.behind.leg.arr ? ` · ${trainSpot(neighbors.behind.leg, t)}` : ""}
+                  </span>
+                  <Chip p={byId.get(neighbors.behind.p.id)} />
+                </button>
+              ) : (
+                <div className="cl-empty">뒤차 없음</div>
+              )}
+            </div>
+          );
+
   return (
     <div className="cl" ref={rootRef}>
       {extraTop}
@@ -1135,37 +1168,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       {tab === "with" ? (
         <>
           {!together && <div className="cl-card"><div className="cl-empty">"나"를 정하면 오늘 함께하는 사람이 나와요</div></div>}
-          {neighbors && (
-            <div className="cl-card">
-              <div className="cl-card-h">
-                <ArrowUpDown size={15} /> 앞뒤 열차 <small>{neighbors.isNow ? "지금" : "다음"} {neighbors.L.no} · {neighbors.ref} 기준</small>
-              </div>
-              {neighbors.ahead ? (
-                <button type="button" className="cl-inc" onClick={() => setOpen(neighbors.ahead.p.id)}>
-                  <span className="eta"><b>앞차</b><small>{Math.round(-neighbors.ahead.gap)}분 먼저</small></span>
-                  <span className="mid">
-                    {neighbors.ahead.leg.no}
-                    {t >= neighbors.ahead.leg.dep && t < neighbors.ahead.leg.arr ? ` · ${trainSpot(neighbors.ahead.leg, t)}` : ""}
-                  </span>
-                  <Chip p={byId.get(neighbors.ahead.p.id)} />
-                </button>
-              ) : (
-                <div className="cl-empty">앞차 없음</div>
-              )}
-              {neighbors.behind ? (
-                <button type="button" className="cl-inc" onClick={() => setOpen(neighbors.behind.p.id)}>
-                  <span className="eta"><b>뒤차</b><small>{Math.round(neighbors.behind.gap)}분 뒤</small></span>
-                  <span className="mid">
-                    {neighbors.behind.leg.no}
-                    {t >= neighbors.behind.leg.dep && t < neighbors.behind.leg.arr ? ` · ${trainSpot(neighbors.behind.leg, t)}` : ""}
-                  </span>
-                  <Chip p={byId.get(neighbors.behind.p.id)} />
-                </button>
-              ) : (
-                <div className="cl-empty">뒤차 없음</div>
-              )}
-            </div>
-          )}
+          {neighborsCard}
           {together && (
             <>
               {["close", "space"].map((kind) => {
@@ -1275,6 +1278,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         </>
       ) : tab === "line" ? (
         <>
+          {neighborsCard}
           <div className="cl-card">
             <div className="cl-card-h">
               <TrainFront size={15} /> 본선 운전 중 <small>{driving.length}명</small>
