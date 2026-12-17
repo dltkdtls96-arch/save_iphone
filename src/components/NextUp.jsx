@@ -15,7 +15,7 @@ const left = (m) => {
 };
 
 // 타임라인 → 할 일 목록
-function actionsOf(segs) {
+export function actionsOf(segs) {
   const out = [];
   segs.forEach((s, i) => {
     const prev = segs[i - 1];
@@ -24,9 +24,8 @@ function actionsOf(segs) {
         const no = (s.text.match(/(\S+) 승계/) || [])[1];
         const next = segs[i + 1];
         if (prev?.type === "DRIVE") {
-          // 내리자마자 같은 승강장에서 이어 타기
+          // 내리자마자 같은 승강장에서 이어 타기 (승계는 DRIVE 쪽에서 따로 넣음)
           out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : "" });
-          if (next?.type === "DRIVE") out.push({ t: next.s, imp: 3, title: `${next.leg.no} 승계`, sub: `${next.leg.from} 출발` });
         } else if (next?.type === "DRIVE") out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${next.leg.from} ${next.leg.no} 승계 ${hm(next.s)}` });
         else if (no) out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${no} 승계` });
         break;
@@ -56,7 +55,9 @@ function actionsOf(segs) {
       case "DRIVE": {
         const L = s.leg;
         if (L.k === "F") out.push({ t: s.s, imp: 3, title: `${L.no} 출고`, sub: `${L.from} → ${L.to}` });
-        else if (prev?.type !== "S_PLAT" && prev?.type !== "TURN") out.push({ t: s.s, imp: 3, title: `${L.no} 승계`, sub: `${L.from} 출발` });
+        else if (!(prev?.type === "TURN" && !/승강장/.test(prev.text || "")))
+          // 차받기 · 승계 시각은 항상 표시 (승강장으로 나가는 시각이 지나도 남아 있게)
+          out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: `${L.from} → ${L.to} ${hm(s.e)} 도착` });
         const nx = segs[i + 1];
         if (nx?.type === "TURN" && !/승강장/.test(nx.text || "")) {
           const go = segs[i + 2];
@@ -70,7 +71,18 @@ function actionsOf(segs) {
   });
   const last = segs[segs.length - 1];
   if (last) out.push({ t: last.e, imp: 2, title: "퇴근", sub: "" });
-  return out.sort((a, b) => a.t - b.t);
+  out.sort((a, b) => a.t - b.t);
+  // 같은 시각(1분 안) 할 일은 하나로 합치기
+  const merged = [];
+  for (const a of out) {
+    const p = merged[merged.length - 1];
+    if (p && Math.abs(p.t - a.t) < 1) {
+      p.title = `${p.title} · ${a.title}`;
+      p.imp = Math.max(p.imp, a.imp);
+      if (!p.sub) p.sub = a.sub;
+    } else merged.push({ ...a });
+  }
+  return merged;
 }
 
 // 근무 중이면 { now, acts } — 아니면 null
