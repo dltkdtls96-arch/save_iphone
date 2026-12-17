@@ -15,6 +15,7 @@ export function LineMap({ now, t, onOpen, myId, track }) {
       const c = p.cur;
       if (!c) continue;
       if (c.type === "DRIVE") {
+        if (c.leg?.take) continue;
         const tp = trainPos(c.leg, t);
         if (!tp) continue;
         (tp.dir > 0 ? R : L).push({ p, pos: tp.pos, no: c.leg.no });

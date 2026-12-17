@@ -90,6 +90,8 @@ const until = (m) => {
 };
 const CONF = ["", "추정", "높음", "확실"];
 
+const STEPS = [-10, -5, -1, 1, 3, 5, 10, 30];
+
 export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop }) {
   const [ruleTick, setRuleTick] = React.useState(0);
   const [rulesOpen, setRulesOpen] = React.useState(false);
@@ -318,6 +320,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     const out = [];
     for (const p of driving) {
       const L = p.cur.leg;
+      if (L.take) continue;
       if (L.to === st || (site === "월배" && L.to === "월배기지") || (site === "안심" && L.to === "안심기지")) {
         if (L.arr - t <= 30) out.push({ p, L });
       }
@@ -378,6 +381,14 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             <Room title={site === "안심" ? "식사" : "식사 (대곡·월배)"} list={g("MEAL")} tone="meal" />
             <Room title="기지 주박" list={g("B_SLEEP")} tone="dim" />
           </div>
+          {(() => {
+            const sb = now.filter((p) => p.cur?.type === "STANDBY" && p.depot === site);
+            return sb.length ? (
+              <div className="cm-grid2 one">
+                <Room title="대기 근무 · 위치 모름" list={sb} tone="dim" />
+              </div>
+            ) : null;
+          })()}
           {(() => {
             // 지금 운용실에 있는 반: 주간 시작 전이면 어제 야간반
             const ds = staff.opsDayStart ?? 540,
@@ -725,6 +736,30 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     return out.sort((a, b) => (b.sure ? 1 : 0) - (a.sure ? 1 : 0) || tw(a.p) - tw(b.p) || b.stay - a.stay);
   }, [me, now, t, tags]);
 
+  // 슬라이더 범위: 내 근무 앞뒤 30분 (근무 없으면 하루 전체) → 같은 길이에서 더 섬세하게
+  const win = React.useMemo(() => {
+    if (keyPoints.length >= 2) {
+      const a = Math.max(0, Math.floor(keyPoints[0].t - 30));
+      const b = Math.min(1439, Math.ceil(keyPoints[keyPoints.length - 1].t + 30));
+      if (b - a >= 60) return [a, b];
+    }
+    return [0, 1439];
+  }, [keyPoints]);
+  // +/− 버튼: 한 번 누르면 한 번, 꾹 누르고 있으면 계속
+  const holdRef = React.useRef(null);
+  const stepBy = (d) => (setLive(false), setT((x) => Math.max(0, Math.min(1439, Math.round(x) + d))));
+  const stopHold = () => {
+    if (holdRef.current) clearTimeout(holdRef.current), clearInterval(holdRef.current), (holdRef.current = null);
+  };
+  const holdStep = (d) => {
+    stopHold();
+    stepBy(d);
+    holdRef.current = setTimeout(() => {
+      holdRef.current = setInterval(() => stepBy(d), 120);
+    }, 420);
+  };
+  React.useEffect(() => stopHold, []);
+
   const meHand = handover(me);
   const selHand = handover(sel);
   const PersonRow = ({ p, label }) => (
@@ -749,10 +784,10 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           </button>
           <input
             type="range"
-            min={0}
-            max={1439}
+            min={win[0]}
+            max={win[1]}
             step={1}
-            value={Math.round(t)}
+            value={Math.max(win[0], Math.min(win[1], Math.round(t)))}
             className="cl-range"
             aria-label="시각"
             onChange={(e) => {
@@ -765,15 +800,25 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             <SlidersHorizontal size={17} />
           </button>
         </div>
-        <div className="cl-tbar2" data-no-gesture>
-          {[-10, -1, 1, 10].map((d) => (
-            <button key={d} type="button" className="cl-step" onClick={() => (setLive(false), setT((x) => Math.max(0, Math.min(1439, x + d))))}>
+        <div className="cl-steps" data-no-gesture>
+          {STEPS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={"cl-step" + (d > 0 ? " fwd" : "")}
+              onPointerDown={() => holdStep(d)}
+              onPointerUp={stopHold}
+              onPointerLeave={stopHold}
+              onPointerCancel={stopHold}
+              onContextMenu={(e) => e.preventDefault()}
+            >
               {d > 0 ? `+${d}` : `−${-d}`}
             </button>
           ))}
+        </div>
+        <div className="cl-tbar2" data-no-gesture>
           {keyPoints.length > 0 && (
             <>
-              <span className="cl-sep" />
               <button type="button" className="cl-step" aria-label="이전 기준점" onClick={() => stepKey(-1)}>
                 ‹
               </button>

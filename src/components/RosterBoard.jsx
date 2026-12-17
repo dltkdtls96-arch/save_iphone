@@ -11,9 +11,19 @@ const GROUPS = [
   { key: "hol", title: "휴무", color: "var(--accent-red)", kinds: ["hol"] },
 ];
 
+// 밝은 색이면 글씨를 어둡게
+function isLight(col) {
+  const m = String(col || "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return false;
+  let h = m[1];
+  if (h.length === 3) h = h.split("").map((x) => x + x).join("");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
+}
+
 function Chip({ e, me, editMode, color, onTap }) {
   const cls =
-    "ui-rchip" + (me ? " me" : "") + (editMode && !me ? " edit" : "") + (color ? " colored" : "");
+    "ui-rchip" + (me ? " me" : "") + (editMode && !me ? " edit" : "") + (color ? (isLight(color) ? " colored lite" : " colored") : "");
   return (
     <button
       className={cls}
