@@ -1,0 +1,51 @@
+// ‹ 12월 17일 (목) [오늘] › — 가운데를 누르면 날짜 고르기
+import React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+const WK = ["일", "월", "화", "수", "목", "금", "토"];
+const iso = (d) => {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return z.toISOString().slice(0, 10);
+};
+export const krDate = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${WK[d.getDay()]})`;
+
+export default function DateBar({ date, today, onPrev, onNext, onPick, onToday }) {
+  const isToday = iso(date) === iso(today);
+  return (
+    <div className="ui-datebar">
+      <button className="ui-iconbtn" aria-label="이전 날" onClick={onPrev}>
+        <ChevronLeft size={19} />
+      </button>
+      <div className="mid">
+        {krDate(date)}
+        {isToday ? (
+          <span className="ui-badge">오늘</span>
+        ) : (
+          <span
+            className="ui-badge go"
+            style={{ position: "relative", zIndex: 2 }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToday?.();
+            }}
+          >
+            오늘로
+          </span>
+        )}
+        <input
+          type="date"
+          aria-label="날짜 고르기"
+          value={iso(date)}
+          onChange={(e) => {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value || "");
+            if (m) onPick?.(new Date(+m[1], +m[2] - 1, +m[3]));
+          }}
+        />
+      </div>
+      <button className="ui-iconbtn" aria-label="다음 날" onClick={onNext}>
+        <ChevronRight size={19} />
+      </button>
+    </div>
+  );
+}
