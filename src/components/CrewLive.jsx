@@ -27,7 +27,7 @@ import {
 // 위치 추정 기준 (사용자가 바꿀 수 있음)
 const RULE_KEY = "crewRules_v1";
 const RULE_DEF = [
-  ["preWork", "출근 몇 분 전부터 기지 대기실", 0, 60],
+  ["preWork", "출근 몇 분 전부터 기지에", 0, 60],
   ["enter", "내린 뒤 대기실 입력까지", 0, 30],
   ["mealMin", "틈이 이보다 짧으면 식사 안 감", 5, 60],
   ["mealMax", "식사 최대 길이", 20, 90],
