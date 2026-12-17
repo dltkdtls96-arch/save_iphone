@@ -1,7 +1,7 @@
 // 지금 위치 (GPS 없이 교번 + 시각표 + 셔틀로 추정)
 // 구성: 고정 머리(시각·탭·검색) → 나 카드(지금·다음·승계 상대) → 탭별 지도
 import React from "react";
-import { Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal, Heart, Feather, Pencil, Building2 } from "lucide-react";
+import { Phone, MessageSquare, Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal, Heart, Feather, Pencil, Building2 } from "lucide-react";
 import BottomSheet from "./ui/BottomSheet";
 import { LineMap } from "./CrewMap";
 import {
@@ -113,7 +113,7 @@ function spanAt(segs, t) {
   return { s: segs[a].s, e: segs[b].e };
 }
 
-export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop }) {
+export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop, phoneOf }) {
   const line = lineOfDepot(selectedDepot);
   const LIVE_DEPOTS = LINE_SITES[line];
   const [ruleTick, setRuleTick] = React.useState(0);
@@ -218,6 +218,29 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       return n;
     });
   const [lineDetail, setLineDetail] = React.useState(false);
+  // 시각줄·탭 고정 — 탭이 시각줄 바로 아래 붙도록 높이 재고, 붙었을 때 구분선
+  const rootRef = React.useRef(null);
+  const stk1Ref = React.useRef(null);
+  const [stuck, setStuck] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const el = stk1Ref.current,
+      root = rootRef.current;
+    if (!el || !root) return;
+    const sc = root.closest(".ui-scroll") || root.parentElement;
+    const pad = sc ? parseFloat(getComputedStyle(sc).paddingTop) || 0 : 0;
+    root.style.setProperty("--cl-pad", pad + "px");
+    const measure = () => root.style.setProperty("--cl-stk1", el.offsetHeight + "px");
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro && ro.observe(el);
+    const onScroll = () => setStuck(sc.scrollTop > 56);
+    sc && sc.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => {
+      ro && ro.disconnect();
+      sc && sc.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   // 오늘 모든 사람 동선 (안심 + 월배)
   const people = React.useMemo(() => {
@@ -870,11 +893,10 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   );
 
   return (
-    <div className="cl">
+    <div className="cl" ref={rootRef}>
       {extraTop}
-      {/* 고정 머리: 시각 · 탭 · 검색 */}
-      <div className="cl-sticky">
-        <div className="cl-day" data-no-gesture>
+      {/* 머리: 날짜(스크롤되면 사라짐) → 시각줄(고정) → 세밀 이동·기준점(사라짐) → 탭(고정) */}
+      <div className="cl-day" data-no-gesture>
           <button type="button" aria-label="전날" onClick={() => goDay(-1)}>
             ‹
           </button>
@@ -887,7 +909,13 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             ›
           </button>
         </div>
-        <div className="cl-tbar">
+        <div className="cl-stk1" ref={stk1Ref}>
+        <div className="cl-tbar" data-no-gesture>
+          {keyPoints.length > 0 && (
+            <button type="button" className="cl-kpbtn" aria-label="이전 기준점" onClick={() => stepKey(-1)}>
+              ‹
+            </button>
+          )}
           <button type="button" className="cl-clock" onClick={() => (setDayOff(0), setLive(true))}>
             {hm(t)}
             <span className={"ui-badge" + (live ? "" : " go")}>{live ? "지금" : "지금으로"}</span>
@@ -906,9 +934,15 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             }}
             data-no-gesture
           />
+          {keyPoints.length > 0 && (
+            <button type="button" className="cl-kpbtn" aria-label="다음 기준점" onClick={() => stepKey(1)}>
+              ›
+            </button>
+          )}
           <button type="button" className="cl-rbtn" aria-label="추정 기준 바꾸기" onClick={() => setRulesOpen(true)}>
             <SlidersHorizontal size={17} />
           </button>
+        </div>
         </div>
         <div className="cl-steps" data-no-gesture>
           {STEPS.map((d) => (
@@ -929,9 +963,6 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         <div className="cl-tbar2" data-no-gesture>
           {keyPoints.length > 0 && (
             <>
-              <button type="button" className="cl-step" aria-label="이전 기준점" onClick={() => stepKey(-1)}>
-                ‹
-              </button>
               {keyPoints.map((p, i) => {
                 const on = t >= p.t && (i === keyPoints.length - 1 || t < keyPoints[i + 1].t);
                 return (
@@ -941,12 +972,10 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                   </button>
                 );
               })}
-              <button type="button" className="cl-step" aria-label="다음 기준점" onClick={() => stepKey(1)}>
-                ›
-              </button>
             </>
           )}
         </div>
+        <div className={"cl-stk2" + (stuck ? " stuck" : "")}>
         <div className="ui-seg" style={{ "--i": tab === "with" ? 0 : tab === LIVE_DEPOTS[0] ? 1 : tab === LIVE_DEPOTS[1] ? 2 : 3, "--n": 4 }} data-no-gesture>
           <button type="button" aria-selected={tab === "with"} onClick={() => setTab("with")}>
             함께
@@ -960,7 +989,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             본선 {driving.length}
           </button>
         </div>
-      </div>
+        </div>
 
       {/* 나 */}
       {me && (
@@ -988,8 +1017,46 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 )}
               </div>
             )}
+            {me.cur?.type === "DRIVE" && (() => {
+              // 운전 중: 다음 역 대신 → 이번 열차 끝에서 회차 여유 / 누구에게 교대 / 입고
+              const segs = me.segs;
+              const i = segs.indexOf(me.cur);
+              const L = me.cur.leg;
+              const nx = segs[i + 1],
+                nx2 = segs[i + 2];
+              const arrIn = until(L.arr - t);
+              let main = null,
+                sub = null;
+              if (nx?.type === "TURN" && !nx.cont && nx2?.type === "DRIVE") {
+                const slack = Math.round(nx2.s - L.arr);
+                main = `${L.to} 회차 여유 ${slack}분`;
+                sub = `${hm(L.arr)} 도착 → ${nx2.leg.no} ${hm(nx2.s)} 출발 · 신호 ${hm(nx2.s - 4.5)}`;
+              } else if ((nx?.type === "TURN" && nx.cont) || (nx?.type === "DRIVE" && nx.leg.k === "G")) {
+                const n2 = nx.type === "DRIVE" ? nx : nx2;
+                main = n2?.leg?.k === "G" ? `${L.to} 도착 → ${n2.leg.no} 입고` : `${L.to} 정차 → ${n2?.leg?.no || ""} 이어서`;
+                sub = `${hm(L.arr)} 도착`;
+              } else if (L.k === "G") {
+                main = `${L.to} 입고`;
+                sub = `${hm(L.arr)} 도착`;
+              } else if (meHand.taker) {
+                main = `${L.to}에서 ${meHand.taker.p.dia} ${meHand.taker.p.name}에게 교대`;
+                sub = `${hm(L.arr)} 도착 · ${meHand.taker.leg.no} ${hm(meHand.taker.leg.dep)} 출발`;
+              } else {
+                main = `${L.to} 도착 · 하차`;
+                sub = `${hm(L.arr)} 도착`;
+              }
+              return (
+                <div className="cl-drv">
+                  <div className="cl-drv-m">
+                    {main}
+                    <b>{arrIn}</b>
+                  </div>
+                  <small>{sub}</small>
+                </div>
+              );
+            })()}
             <div className="cl-next">
-              {me.next ? (
+              {me.cur?.type === "DRIVE" ? null : me.next ? (
                 <>
                   다음 {hm(me.next.s)} {shortName(me.next)}
                   <b>{until(me.next.s - t)}</b>
@@ -1399,6 +1466,22 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                   <Feather size={14} /> 적당한 거리
                 </button>
               </div>
+              {(() => {
+                const ph = phoneOf ? phoneOf(sel.name, sel.depot) : "";
+                const num = ph.replace(/[^0-9+]/g, "");
+                if (num.length < 7) return null;
+                return (
+                  <div className="cl-phone">
+                    <span className="num">{ph}</span>
+                    <a className="cl-phbtn call" href={`tel:${num}`} aria-label={`${sel.name}에게 전화`}>
+                      <Phone size={15} /> 전화
+                    </a>
+                    <a className="cl-phbtn" href={`sms:${num}`} aria-label={`${sel.name}에게 문자`}>
+                      <MessageSquare size={15} /> 문자
+                    </a>
+                  </div>
+                );
+              })()}
               <div className="cl-sel-now">{whereText(sel)}</div>
               {selHand.giver && (
                 <div className="cl-sel-hand">
