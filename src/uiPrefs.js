@@ -4,6 +4,7 @@ import { buildTheme, THEME_VARS } from "./uiTheme";
 
 const KEY = "uiPrefs_v1";
 export const FONT_SCALES = [
+  { v: 0.8, label: "더 작게" },
   { v: 0.9, label: "작게" },
   { v: 1, label: "보통" },
   { v: 1.12, label: "크게" },

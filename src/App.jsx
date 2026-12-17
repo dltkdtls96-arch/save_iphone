@@ -2421,6 +2421,8 @@ export default function App() {
   const vRoute = makeVerticalHandlers("route");
   const swipeHomeP1 = useDaySwipeHandlers();
   const swipeRosterP0 = useDaySwipeHandlers();
+  const swipeHomeAll = useDaySwipeHandlers();
+  const swipeRouteAll = useDaySwipeHandlers();
   const swipeRouteP0 = useDaySwipeHandlers();
   const swipeRouteP1 = useDaySwipeHandlers();
   const swipeRouteP2 = useDaySwipeHandlers();
@@ -2791,7 +2793,24 @@ export default function App() {
     if (routePage !== 3) lastRoutePageRef.current = routePage;
   }, [routePage]);
   const onRoutePager = React.useCallback((p) => setRoutePage(p === 1 ? 3 : lastRoutePageRef.current), []);
-  const dayRosterEntries = (selectedTab === "route" && routePage === 3) || (selectedTab === "home" && homePage === 1) ? toRosterEntries(diaGridRows) : [];
+  // 위로 밀기 시작할 때부터 내용이 같이 올라오도록 홈·행로에선 늘 만들어 둠 (정렬은 전체 탭과 같이)
+  const dayRosterEntries =
+    selectedTab === "route" || selectedTab === "home"
+      ? toRosterEntries(orderMode === "dia" ? diaGridRows : orderMode === "name" ? nameGridRows : rosterBySeqAt(selectedDate))
+      : [];
+  const allOrderSeg = (
+    <div className="ui-seg ui-vseg" role="tablist" aria-label="정렬" data-no-gesture style={{ "--i": ["person", "dia", "name"].indexOf(orderMode), "--n": 3 }}>
+      {[
+        ["person", "순번"],
+        ["dia", "DIA"],
+        ["name", "이름"],
+      ].map(([k, t]) => (
+        <button key={k} role="tab" aria-selected={orderMode === k} onClick={() => setOrderMode(k)}>
+          {t}
+        </button>
+      ))}
+    </div>
+  );
 
   const myRowToday = myName ? rowAtDateForNameWithOverride(myName, today) : null;
   const { parsedByDepot: packsForHome, rowAtDateFor: rowForHome } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
@@ -3081,17 +3100,28 @@ export default function App() {
             <>
               <div className="ui-vtop">
                 <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
-                <small>아래로 밀면 달력</small>
+                <small>누르면 행로표 · 좌우로 날짜 · 아래로 밀면 달력</small>
               </div>
+              {allOrderSeg}
               <RosterBoard
-                key={`hr-${fmt(selectedDate)}`}
+                key={`hr-${fmt(selectedDate)}-${orderMode}`}
                 entries={dayRosterEntries}
-                grouped
+                grouped={orderMode === "dia"}
+                bySurname={orderMode === "name"}
                 myName={myName}
                 highlightMap={highlightMap}
+                swipe={{
+                  ref: swipeHomeAll.ref,
+                  onStart: swipeHomeAll.onStart,
+                  onMove: swipeHomeAll.onMove,
+                  onEnd: swipeHomeAll.onEnd(goPrevDay, goNextDay),
+                  style: swipeHomeAll.style,
+                }}
                 onTap={(e) => {
-                  setTempName(e.name === myName ? "" : e.name);
+                  setRouteTargetName(e.name === myName ? "" : e.name);
+                  setRoutePage(0);
                   setHomePage(0);
+                  setSelectedTab("route");
                 }}
               />
             </>
@@ -3397,14 +3427,23 @@ export default function App() {
             <>
               <div className="ui-vtop">
                 <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
-                <small>누르면 그 사람 행로표</small>
+                <small>누르면 행로표 · 좌우로 날짜 · 아래로 밀면 행로</small>
               </div>
+              {allOrderSeg}
               <RosterBoard
-                key={`rr-${fmt(selectedDate)}`}
+                key={`rr-${fmt(selectedDate)}-${orderMode}`}
                 entries={dayRosterEntries}
-                grouped
+                grouped={orderMode === "dia"}
+                bySurname={orderMode === "name"}
                 myName={myName}
                 highlightMap={highlightMap}
+                swipe={{
+                  ref: swipeRouteAll.ref,
+                  onStart: swipeRouteAll.onStart,
+                  onMove: swipeRouteAll.onMove,
+                  onEnd: swipeRouteAll.onEnd(goPrevDay, goNextDay),
+                  style: swipeRouteAll.style,
+                }}
                 onTap={(e) => {
                   setRouteTargetName(e.name === myName ? "" : e.name);
                   setRoutePage(0);

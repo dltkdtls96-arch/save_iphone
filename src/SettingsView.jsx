@@ -1542,10 +1542,41 @@ function TextPrefsCard({ theme }) {
       <div className="font-semibold mb-2">글자 크기</div>
       <div className="flex gap-1.5">
         {FONT_SCALES.map((o) => (
-          <button key={o.v} type="button" className={btn(Number(p.fs) === o.v)} onClick={() => setUiPrefs({ fs: o.v })}>
+          <button key={o.v} type="button" className={btn(Math.abs(Number(p.fs) - o.v) < 0.001)} onClick={() => setUiPrefs({ fs: o.v })}>
             <span style={{ fontSize: `${13 * o.v}px` }}>{o.label}</span>
           </button>
         ))}
+      </div>
+      <div className="ui-fsrow">
+        <button type="button" aria-label="글자 작게" onClick={() => setUiPrefs({ fs: Math.max(0.7, Math.round(((Number(p.fs) || 1) - 0.05) * 100) / 100) })}>
+          −
+        </button>
+        <input
+          type="range"
+          min={0.7}
+          max={1.5}
+          step={0.01}
+          value={Number(p.fs) || 1}
+          aria-label="글자 크기"
+          onChange={(e) => setUiPrefs({ fs: Number(e.target.value) })}
+        />
+        <button type="button" aria-label="글자 크게" onClick={() => setUiPrefs({ fs: Math.min(1.5, Math.round(((Number(p.fs) || 1) + 0.05) * 100) / 100) })}>
+          +
+        </button>
+        <label className="ui-fsnum">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={70}
+            max={150}
+            value={Math.round((Number(p.fs) || 1) * 100)}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (n >= 70 && n <= 150) setUiPrefs({ fs: n / 100 });
+            }}
+          />
+          %
+        </label>
       </div>
       <div className="font-semibold mt-3 mb-2">글꼴</div>
       {FONT_CATS.map((cat) => (
