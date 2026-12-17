@@ -23,6 +23,7 @@ export const BUS_RIDE = 5;
 
 // site: "안심" | "월배", from: "base" | "st", day: "평일" | "토요일" | "공휴일"
 export function busList(site, from, day) {
+  if (site !== "안심" && site !== "월배") return []; // 2호선(경산·문양)은 셔틀 없음 — 걸어서
   if (site === "안심") {
     const ho = day !== "평일";
     return from === "base" ? (ho ? ANSIM_BASE_HO : ANSIM_BASE_WD) : ho ? ANSIM_ST_HO : ANSIM_ST_WD;
