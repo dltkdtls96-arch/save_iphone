@@ -579,11 +579,11 @@ html[data-theme="light"] .ui-subbody [class*="text-sky-3"],
 html[data-theme="light"] .ui-subbody [class*="text-cyan-3"] { color: #0369a1 !important; }
 
 /* 칸(네모 박스)을 배경과 조금 더 구분 */
-html[data-theme="dark"] .ui-rchip, html[data-theme="dark"] .ui-cell:not(.out) {
+html[data-theme="dark"] .ui-rchip:not(.colored), html[data-theme="dark"] .ui-cell:not(.out) {
   background: color-mix(in srgb, var(--cell-bg) 91%, #ffffff) !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
 }
-html:not([data-theme="dark"]) .ui-rchip, html:not([data-theme="dark"]) .ui-cell:not(.out) {
+html:not([data-theme="dark"]) .ui-rchip:not(.colored), html:not([data-theme="dark"]) .ui-cell:not(.out) {
   background: var(--cell-bg) !important;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
 }
@@ -883,3 +883,14 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .nx-turn { background: color-mix(in srgb, var(--dia-night) 13%, var(--card-strong)); color: var(--dia-night); }
 .nx-turn i { color: var(--dia-night); }
 .cl-tbar2, .ui-sheet-body { position: relative; }
+
+/* 그룹 색칠된 칸: 고른 색 그대로 (흰 글씨가 묻히지 않게) */
+.ui-rchip.colored { box-shadow: 0 1px 3px rgba(0,0,0,.12) !important; }
+.ui-rchip.colored.me { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--accent) !important; }
+.ui-rchip.colored.lite, .ui-rchip.colored.lite .c, .ui-rchip.colored.lite .n { color: #1c1c1e !important; }
+
+/* 지도: 시간 +/− 버튼 (고정 한 줄) */
+.cl-steps { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 6px; }
+.cl-steps .cl-step { padding: 0; height: 34px; min-width: 0; font-size: calc(13px * var(--ui-fs, 1)); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.cl-steps .cl-step.fwd { color: var(--accent); }
+.cl-range { touch-action: none; }
