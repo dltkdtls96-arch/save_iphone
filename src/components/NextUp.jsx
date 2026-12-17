@@ -1,7 +1,7 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
 import { BellRing, ChevronRight, Bus, RefreshCw } from "lucide-react";
-import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia } from "../crew/engine";
+import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia, trainCands, addTrain } from "../crew/engine";
 
 const nowMin = () => {
   const d = new Date();
@@ -56,8 +56,7 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
         const dia = typeof row.dia === "number" ? `${row.dia}D` : String(row.dia || "");
         for (const s of segs)
           if (s.type === "DRIVE") {
-            if (!byTrain.has(s.leg.no)) byTrain.set(s.leg.no, []);
-            byTrain.get(s.leg.no).push({ id: `${depot}::${name}`, name, depot, dia, leg: s.leg });
+            addTrain(byTrain, s.leg, { id: `${depot}::${name}`, name, depot, dia, leg: s.leg });
           }
       }
     }
@@ -66,11 +65,11 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
 }
 const who = (x) => (x ? `${String(x.depot).charAt(0)} ${x.dia} ${x.name}` : "");
 function giverOf(crew, me, L) {
-  const c = (crew?.byTrain?.get(L.no) || []).filter((x) => x.id !== me && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
+  const c = trainCands(crew?.byTrain, L).filter((x) => x.id !== me && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
   return c.sort((a, b) => b.leg.arr - a.leg.arr)[0] || null;
 }
 function takerOf(crew, me, L) {
-  const c = (crew?.byTrain?.get(L.no) || []).filter((x) => x.id !== me && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30);
+  const c = trainCands(crew?.byTrain, L).filter((x) => x.id !== me && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30);
   return c.sort((a, b) => a.leg.dep - b.leg.dep)[0] || null;
 }
 

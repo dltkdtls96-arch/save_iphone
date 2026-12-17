@@ -27,6 +27,8 @@ import {
   stationsOf,
   BASE_OF,
   ST_OF,
+  trainCands,
+  addTrain,
 } from "../crew/engine";
 
 // 위치 추정 기준 (사용자가 바꿀 수 있음)
@@ -243,10 +245,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     const m = new Map();
     for (const p of people)
       for (const s of p.segs)
-        if (s.type === "DRIVE") {
-          if (!m.has(s.leg.no)) m.set(s.leg.no, []);
-          m.get(s.leg.no).push({ p, leg: s.leg });
-        }
+        if (s.type === "DRIVE") addTrain(m, s.leg, { p, leg: s.leg });
     return m;
   }, [people]);
 
@@ -301,7 +300,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     let giver = null;
     if (nextDrive) {
       const L = nextDrive.leg;
-      const cand = (byTrain.get(L.no) || []).filter((x) => x.p.id !== p.id && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
+      const cand = trainCands(byTrain, L).filter((x) => x.p.id !== p.id && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
       cand.sort((a, b) => b.leg.arr - a.leg.arr);
       if (cand[0]) giver = { ...cand[0], at: L.dep, where: L.from, mine: L };
     }
@@ -309,7 +308,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     const curDrive = p.cur?.type === "DRIVE" ? p.cur : null;
     if (curDrive && curDrive.leg.k !== "G") {
       const L = curDrive.leg;
-      const cand = (byTrain.get(L.no) || []).filter((x) => x.p.id !== p.id && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30);
+      const cand = trainCands(byTrain, L).filter((x) => x.p.id !== p.id && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30);
       cand.sort((a, b) => a.leg.dep - b.leg.dep);
       if (cand[0]) taker = { ...cand[0], at: L.arr, where: L.to };
     }
@@ -501,7 +500,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     const s = q.trim().toUpperCase().replace(/\s/g, "");
     if (!/^[FG]?\d{3,4}$/.test(s)) return [];
     const out = [];
-    for (const [no, arr] of byTrain) if (no === s || no.endsWith(s)) for (const x of arr) out.push(x);
+    for (const [no, arr] of byTrain) if (!no.startsWith("car:") && (no === s || no.endsWith(s))) for (const x of arr) out.push(x);
     // 지금 그 열차를 몰고 있는 사람 먼저, 다음은 곧 탈 사람, 지난 구간은 뒤로
     const rank = (x) => (t >= x.leg.dep && t < x.leg.arr ? 0 : x.leg.dep >= t ? 1 : 2);
     return out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.leg.dep - a.leg.dep : a.leg.dep - b.leg.dep));
@@ -599,9 +598,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     for (const s of mine) {
       if (s.type !== "DRIVE") continue;
       const L = s.leg;
-      const g = (byTrain.get(L.no) || []).filter((x) => x.p.id !== me.id && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30).sort((a, b) => b.leg.arr - a.leg.arr)[0];
+      const g = trainCands(byTrain, L).filter((x) => x.p.id !== me.id && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30).sort((a, b) => b.leg.arr - a.leg.arr)[0];
       if (g && L.k !== "F") hands.push({ t: L.dep, where: L.from, no: L.no, dir: "in", p: g.p });
-      const k = (byTrain.get(L.no) || []).filter((x) => x.p.id !== me.id && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30).sort((a, b) => a.leg.dep - b.leg.dep)[0];
+      const k = trainCands(byTrain, L).filter((x) => x.p.id !== me.id && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30).sort((a, b) => a.leg.dep - b.leg.dep)[0];
       if (k && L.k !== "G") hands.push({ t: L.arr, where: L.to, no: L.no, dir: "out", p: k.p });
     }
     hands.sort((a, b) => a.t - b.t);
@@ -728,7 +727,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     let ahead = null,
       behind = null;
     for (const [no, arr] of byTrain) {
-      if (no === L.no) continue;
+      if (no === L.no || no.startsWith("car:")) continue;
       for (const x of arr) {
         if (dirOf(x.leg) !== d) continue;
         const pt = passTime(x.leg, ref);
