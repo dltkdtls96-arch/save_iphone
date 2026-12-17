@@ -1,6 +1,6 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
-import { BellRing, ChevronRight } from "lucide-react";
+import { BellRing, ChevronRight, Bus, RefreshCw } from "lucide-react";
 import { buildTimeline, hm, placeLabel, dayTypeOf, RULES } from "../crew/engine";
 
 const nowMin = () => {
@@ -19,6 +19,13 @@ const left = (m) => {
   const x = Math.ceil(m);
   if (x < 60) return `${x}분 남음`;
   return `${Math.floor(x / 60)}시간${x % 60 ? ` ${x % 60}분` : ""} 남음`;
+};
+// 기간: 9분 / 8분 30초
+const dur = (m) => {
+  const s = Math.round(m * 60);
+  const mm = Math.floor(s / 60),
+    ss = s % 60;
+  return ss ? `${mm}분 ${ss}초` : `${mm}분`;
 };
 // 초가 있으면 HH:MM:SS
 const hms = (m) => {
@@ -94,8 +101,10 @@ export function actionsOf(segs, crew, me) {
         // 종착역 회차: 출발 신호는 출발 4분 30초 전, 그리고 출발
         const go = segs[i + 1];
         if (go?.type === "DRIVE" && !/승강장/.test(s.text || "")) {
-          out.push({ t: go.s - 4.5, imp: 3, title: "출발 신호", sub: `${s.where} ${go.leg.no} ${hms(go.s)} 출발 · 4분 30초 전` });
-          out.push({ t: go.s, imp: 3, title: `${s.where} ${go.leg.no} 출발`, sub: `→ ${go.leg.to} ${hm(go.e)} 도착` });
+          const slack = go.s - s.s; // 회차 여유 (출발 − 도착)
+          const tinfo = { where: s.where, no: go.leg.no, arr: s.s, dep: go.s };
+          out.push({ t: go.s - 4.5, imp: 3, turn: tinfo, title: "출발 신호", sub: `${s.where} ${go.leg.no} ${hms(go.s)} 출발 · 회차 ${dur(slack)}` });
+          out.push({ t: go.s, imp: 3, turn: tinfo, title: `${s.where} ${go.leg.no} 출발`, sub: `회차 ${dur(slack)} · → ${go.leg.to} ${hm(go.e)} 도착` });
         }
         break;
       }
@@ -114,7 +123,7 @@ export function actionsOf(segs, crew, me) {
         out.push({ t: s.s, imp: 2, title: "셔틀 승강장으로", sub: s.text });
         break;
       case "BUS":
-        out.push({ t: s.s, imp: 3, title: /셔틀 없음/.test(s.text) ? s.text : `셔틀 출발 ${hm(s.s)}`, sub: s.text.replace(/^\d\d:\d\d /, "") });
+        out.push({ t: s.s, imp: 3, bus: !/셔틀 없음/.test(s.text), title: /셔틀 없음/.test(s.text) ? s.text : `셔틀 출발 ${hm(s.s)}`, sub: s.text.replace(/^\d\d:\d\d /, "") });
         break;
       case "DRIVE": {
         const L = s.leg;
@@ -128,10 +137,22 @@ export function actionsOf(segs, crew, me) {
         const nx = segs[i + 1];
         if (nx?.type === "TURN" && !/승강장/.test(nx.text || "")) {
           const go = segs[i + 2];
-          out.push({ t: s.e, imp: 2, title: `${L.to} 도착 · 회차`, sub: go?.type === "DRIVE" ? `신호 ${hms(go.s - 4.5)} · ${go.leg.no} ${hm(go.s)} 출발` : "" });
+          // 회차 여유 = 시발역 출발 − 종착역 도착
+          out.push({
+            t: s.e,
+            imp: 3,
+            turn: go?.type === "DRIVE" ? { where: L.to, no: go.leg.no, arr: s.e, dep: go.s } : null,
+            title: go?.type === "DRIVE" ? `${L.to} 도착 · 회차 ${dur(go.s - s.e)}` : `${L.to} 도착 · 회차`,
+            sub: go?.type === "DRIVE" ? `${hms(s.e)} 도착 → ${hms(go.s)} ${go.leg.no} 출발 · 신호 ${hms(go.s - 4.5)}` : "",
+          });
         } else if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25))) {
           const k = L.k === "G" ? null : takerOf(crew, me, L);
-          out.push({ t: s.e, imp: k ? 3 : 2, title: L.k === "G" ? "입고 끝" : `${L.to} 도착 · 하차`, sub: k ? `→ ${who(k)}에게 ${L.no} 승계 (교대)` : `${L.no}` });
+          out.push({
+            t: s.e,
+            imp: k ? 3 : 2,
+            title: L.k === "G" ? "입고 끝" : k ? `${L.to} 하차 · ${k.dia} ${k.name}에게 교대` : `${L.to} 도착 · 하차`,
+            sub: k ? `${L.no} 승계 · ${k.depot} ${k.dia} ${k.name}` : `${L.no}`,
+          });
         }
         break;
       }
@@ -146,9 +167,9 @@ export function actionsOf(segs, crew, me) {
   for (const a of out) {
     const p = merged[merged.length - 1];
     if (p && Math.abs(p.t - a.t) < 1) {
-      p.title = `${p.title} · ${a.title}`;
-      p.imp = Math.max(p.imp, a.imp);
-      if (!p.sub) p.sub = a.sub;
+      // 같은 시각 할 일: 중요한 쪽이 제목, 나머지는 아랫줄로
+      const [main, sub] = a.imp > p.imp ? [a, p] : [p, a];
+      merged[merged.length - 1] = { ...main, sub: [main.sub, sub.title].filter(Boolean).join(" · "), bus: main.bus || sub.bus };
     } else merged.push({ ...a });
   }
   return merged;
@@ -196,6 +217,9 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
   const [a0, ...rest] = acts;
   const m0 = a0.t - t;
   const urg = m0 <= 5 ? "hot" : m0 <= 15 ? "soon" : "";
+  // 회차 중이거나 곧 회차면 회차 줄, 교대·하차 뒤 셔틀이면 셔틀 줄
+  const turnAct = (acts.slice(0, 3).find((a) => a.turn && a.turn.dep - t <= 40) || {}).turn || null;
+  const busAct = turnAct ? null : acts.slice(0, 5).find((a) => a.bus && a.t - a0.t <= 40 && a !== a0) || null;
   return (
     <button type="button" className={"nx ui-today " + urg} onClick={onOpen}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -219,9 +243,37 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
             {a0.sub && <small>{a0.sub}</small>}
           </div>
         </div>
+        {turnAct && (
+          <div className="nx-bus nx-turn">
+            <RefreshCw size={15} />
+            <b>
+              {turnAct.where} {turnAct.no} {hms(turnAct.dep)} 출발
+            </b>
+            <i>{left(turnAct.dep - t)}</i>
+            <small>
+              회차 {dur(turnAct.dep - turnAct.arr)} ({hms(turnAct.arr)} 도착 → {hms(turnAct.dep)} 출발) · 신호 {hms(turnAct.dep - 4.5)}
+              {turnAct.dep - 4.5 > t ? ` · ${left(turnAct.dep - 4.5 - t).replace(" 남음", "")} 뒤` : " · 신호 났음"}
+            </small>
+          </div>
+        )}
+        {(() => {
+          // 셔틀: 곧 탈 셔틀은 따로 크게
+          const b = busAct;
+          if (!b) return null;
+          const drop = acts.find((a) => a.t <= b.t && /하차|도착/.test(a.title));
+          return (
+            <div className="nx-bus">
+              <Bus size={16} />
+              <b>{hm(b.t)} 셔틀</b>
+              <span>{b.sub}</span>
+              <i>{left(b.t - t)}</i>
+              {drop && drop !== b && <small>내린 뒤 {Math.round(b.t - drop.t)}분</small>}
+            </div>
+          );
+        })()}
         {rest.length > 0 && (
           <div className="nx-rest">
-            {rest.slice(0, 4).map((a, i) => (
+            {rest.filter((a) => a !== busAct && !(turnAct && a.turn)).slice(0, 4).map((a, i) => (
               <span key={i} className={a.imp >= 3 ? "imp" : ""}>
                 <b>{hms(a.t)}</b> {a.title}
                 <i>{left(a.t - t).replace(" 남음", "")}</i>

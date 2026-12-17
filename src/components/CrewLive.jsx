@@ -459,7 +459,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     if (!open) return;
     const id = setTimeout(() => {
       try {
-        document.querySelector(".cl-tli.now")?.scrollIntoView({ block: "center", behavior: "smooth" });
+        const el = document.querySelector(".cl-tli.now");
+        const box = el?.closest(".ui-sheet-body");
+        if (el && box) box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 2), behavior: "smooth" });
       } catch {}
     }, 350);
     return () => clearTimeout(id);
@@ -478,7 +480,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           next = segs[i + 1];
         const fromTurn = prev?.type === "TURN" && !/승강장/.test(prev.text || "");
         pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : fromTurn ? `${L.from} ${L.no} 출발` : `${L.from} ${L.no} 승계` });
-        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.type === "TURN" ? `${L.to} 회차` : `${L.to} 하차` });
+        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.type === "TURN" && !/승강장/.test(next.text || "") ? `${L.to} 회차 ${Math.round(next.e - next.s)}분` : `${L.to} 하차` });
         return;
       } else if (s.type === "BUS") pts.push({ t: s.s, label: s.text.includes("기지") ? "셔틀 → 기지" : "셔틀 → 역" });
       else if (s.type === "MEAL") pts.push({ t: s.s, label: "식사" });
@@ -510,10 +512,16 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   };
   React.useEffect(() => {
     // 지금 기준점이 보이게
+    // 그 줄만 옆으로 (scrollIntoView 는 iframe 안에서 화면 전체를 밀어버림)
     const el = document.querySelector(".cl-kp.on");
-    try {
-      el?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    } catch {}
+    const box = el?.closest(".cl-tbar2");
+    if (el && box) {
+      try {
+        box.scrollTo({ left: Math.max(0, el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2), behavior: "smooth" });
+      } catch {
+        box.scrollLeft = Math.max(0, el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2);
+      }
+    }
   }, [Math.round(t), keyPoints.length]);
 
   // ── 오늘 나와 함께 ──
