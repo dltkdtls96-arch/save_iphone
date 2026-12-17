@@ -63,6 +63,17 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
     return { byTrain };
   }, [parsedByDepot, rowAtDateFor, computeInOut, holidaySet, key]);
 }
+// 내린 뒤 기지(사업소)로 가는 방법: 셔틀이면 탈 수 있는 첫 셔틀 시각
+export function rideAfter(segs, i, arr) {
+  for (let j = i + 1; j < segs.length && j < i + 6; j++) {
+    const x = segs[j];
+    if (x.type === "DRIVE" || x.type === "S_PLAT") return null; // 또 운전하면 아님
+    if (x.type === "BUS") return `셔틀 ${hm(x.s)} (내리고 ${Math.max(0, Math.round(x.s - arr))}분)`;
+    if (x.type === "CAR") return "자기차로 기지";
+    if (x.type === "WALK") return "걸어서 사업소";
+  }
+  return null;
+}
 const who = (x) => (x ? `${String(x.depot).charAt(0)} ${x.dia} ${x.name}` : "");
 function giverOf(crew, me, L) {
   const c = trainCands(crew?.byTrain, L).filter((x) => x.id !== me && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
@@ -159,11 +170,12 @@ export function actionsOf(segs, crew, me) {
           // 같은 열차 바로 이어짐 (출고 → 영업 등): 따로 할 일 없음
         } else if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25))) {
           const k = L.k === "G" ? null : takerOf(crew, me, L);
+          const ride = rideAfter(segs, i, s.e);
           out.push({
             t: s.e,
             imp: k ? 3 : 2,
             title: L.k === "G" ? "입고 끝" : k ? `${L.to} 하차 · ${k.dia} ${k.name}에게 교대` : `${L.to} 도착 · 하차`,
-            sub: k ? `${L.no} 승계 · ${k.depot} ${k.dia} ${k.name}` : `${L.no}`,
+            sub: (k ? `${L.no} 승계 · ${k.depot} ${k.dia} ${k.name}` : `${L.no}`) + (ride ? ` · ${ride}` : ""),
           });
         }
         break;
@@ -195,7 +207,8 @@ export function actionsOf(segs, crew, me) {
     if (p && Math.abs(p.t - a.t) < 1) {
       // 같은 시각 할 일: 중요한 쪽이 제목, 나머지는 아랫줄로
       const [main, sub] = a.imp > p.imp ? [a, p] : [p, a];
-      merged[merged.length - 1] = { ...main, sub: [main.sub, sub.title].filter(Boolean).join(" · "), bus: main.bus || sub.bus };
+      const extra = /셔틀/.test(main.sub || "") && /셔틀/.test(sub.title) ? null : sub.title; // 셔틀 안내 중복 빼기
+      merged[merged.length - 1] = { ...main, sub: [main.sub, extra].filter(Boolean).join(" · "), bus: main.bus || sub.bus };
     } else merged.push({ ...a });
   }
   return merged;

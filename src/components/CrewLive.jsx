@@ -3,6 +3,7 @@
 import React from "react";
 import { Phone, MessageSquare, Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal, Heart, Feather, Pencil, Building2 } from "lucide-react";
 import BottomSheet from "./ui/BottomSheet";
+import { rideAfter } from "./NextUp";
 import { LineMap } from "./CrewMap";
 import {
   buildTimeline,
@@ -1078,6 +1079,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 main = `${L.to} 도착 · 하차`;
                 sub = `${hm(L.arr)} 도착`;
               }
+              // 내린 뒤 셔틀(또는 자기차·도보)
+              const ride = rideAfter(segs, i, L.arr);
+              if (ride && !(nx?.type === "TURN")) sub += ` · ${ride}`;
               return (
                 <div className="cl-drv">
                   <div className="cl-drv-m">
