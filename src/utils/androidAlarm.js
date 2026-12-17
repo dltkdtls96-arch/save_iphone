@@ -19,10 +19,18 @@ export function sendAndroidAlarms(times) {
 
   const ok = [];
   let skipped = 0;
+  let past = 0;
+  let far = 0;
   for (const t of times || []) {
     const at = t?.iso ? Date.parse(t.iso) : NaN;
-    if (Number.isFinite(at) && (at <= now || at - now > DAY)) {
+    if (Number.isFinite(at) && at <= now) {
       skipped += 1;
+      past += 1;
+      continue;
+    }
+    if (Number.isFinite(at) && at - now > DAY) {
+      skipped += 1;
+      far += 1;
       continue;
     }
     ok.push({ h: Number(t.h), m: Number(t.m), label: String(t.label || "교번 알람") });
@@ -30,8 +38,12 @@ export function sendAndroidAlarms(times) {
 
   if (!ok.length) {
     alert(
-      skipped
-        ? "지금부터 24시간 안의 알람만 넣을 수 있어요.\n(안드로이드 시계앱은 날짜 없이 시:분만 받아요)"
+      past && !far
+        ? "선택한 날짜의 알람 시간이 이미 지났어요.\n위쪽 날짜를 알람이 필요한 날(예: 내일)로 바꾸고 다시 눌러 주세요."
+        : far && !past
+        ? "아직 하루 넘게 남은 알람이라 지금은 넣을 수 없어요.\n(안드로이드 시계앱은 날짜 없이 시:분만 받아요)\n전날에 다시 눌러 주세요."
+        : skipped
+        ? "지금부터 24시간 안의 알람만 넣을 수 있어요.\n날짜를 확인하고 다시 눌러 주세요."
         : "넣을 알람이 없습니다."
     );
     return true;
@@ -41,7 +53,7 @@ export function sendAndroidAlarms(times) {
     window.GyobeonAndroid.setAlarms(JSON.stringify(ok));
     if (skipped) {
       alert(
-        `알람 ${ok.length}개를 넣었어요.\n24시간이 넘게 남았거나 이미 지난 ${skipped}개는 뺐어요.`
+        `알람 ${ok.length}개를 넣었어요.\n이미 지났거나 하루 넘게 남은 ${skipped}개는 뺐어요.`
       );
     }
   } catch (e) {
