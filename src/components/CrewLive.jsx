@@ -461,8 +461,20 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           </div>
           <div className="cm-grid2">
             <Room title={site === "월배" ? "식사 (대곡·월배)" : "식사"} list={g("MEAL")} tone="meal" />
-            <Room title={site === "경산" ? "사업소 휴게 (야간·비번)" : "야간기지입고 · 비번기지출고"} list={now.filter((p) => p.cur?.type === "B_SLEEP" && p.cur.site === site)} tone="dim" />
+            <Room
+              title={site === "경산" ? `${st} 주박 · 사업소 휴게` : "야간기지입고 · 비번기지출고"}
+              list={now.filter((p) => (p.cur?.type === "B_SLEEP" && p.cur.site === site) || (site === "경산" && p.cur?.type === "SLEEP" && p.cur.where === ST_OF[site]))}
+              tone="dim"
+            />
           </div>
+          {(() => {
+            const sl = site === "경산" ? [] : now.filter((p) => p.cur?.type === "SLEEP" && p.cur.where === ST_OF[site]);
+            return sl.length ? (
+              <div className="cm-grid2 one">
+                <Room title={`${st} 주박`} list={sl} tone="dim" />
+              </div>
+            ) : null;
+          })()}
           {(() => {
             const sb = now.filter((p) => p.cur?.type === "STANDBY" && p.depot === site);
             return sb.length ? (
