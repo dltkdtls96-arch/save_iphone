@@ -6,8 +6,24 @@ import {
   Edit3,
   Download,
   Globe,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Flag,
+  User as UserIcon,
+  Wand2,
+  CalendarDays,
+  FileText,
+  Users,
+  Palette,
+  Moon,
+  Sun,
+  Image as ImageIcon,
+  Stethoscope,
+  Trash2,
 } from "lucide-react";
 import PasswordSettings from "./lock/PasswordSettings";
+import { FONT_SCALES, FONTS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs } from "./uiPrefs";
 import {
   saveCommonDataToDB,
   fetchKoreanHolidaysDetailed,
@@ -210,6 +226,12 @@ export default function SettingsView(props) {
   const [, setHolidayStamp] = React.useState(0); // 출처 표시 갱신용
 
   const [tsvOpen, setTsvOpen] = React.useState(false);
+  const [page, setPage] = React.useState("main");
+  React.useEffect(() => {
+    // 화면 높이 다시 맞추기 (탭바 바로 위까지)
+    const t = setTimeout(() => window.dispatchEvent(new Event("resize")), 30);
+    return () => clearTimeout(t);
+  }, [page]);
 
   const normalizeHolidays = (text) => {
     const set = new Set(
@@ -526,112 +548,136 @@ export default function SettingsView(props) {
     }
   };
 
-  return (
-    <div
-      className="bg-gray-800 shadow mt-4 overflow-y-auto"
-      style={{
-        maxHeight: "calc(100vh - 120px)",
-        paddingBottom: "80px",
-        WebkitOverflowScrolling: "touch",
-      }}
-      aria-label="설정"
-    >
-      {/* Sticky header */}
-      <div
-        className="sticky top-0 z-10 px-4 pt-4 pb-3"
-        style={{
-          background: "var(--surface)",
-          borderBottom: "1px solid var(--border)",
-        }}
-      >
-        <h2
-          className="text-[18px] font-bold flex items-center gap-2"
-          style={{ color: "var(--text-primary)" }}
-        >
-          <SettingsIcon className="w-5 h-5" />
-          설정
-        </h2>
-      </div>
+  const go = (p) => {
+    setPage(p);
+    try {
+      document.querySelector(".ui-settings")?.scrollTo?.({ top: 0 });
+    } catch {}
+  };
+  const TITLES = {
+    people: "인원·전화번호 편집",
+    holiday: "공휴일",
+    look: "테마 색·글자",
+    scale: "행로표 배율",
+    highlight: "사람별 강조 색",
+    tsv: "TSV 고급편집",
+    diag: "저장소 진단",
+  };
+  const isTsvDepot = selectedDepot === "교대" || selectedDepot === "교대(외)";
+  const Row = ({ color, icon, label, value, onClick, children, danger }) => (
+    <button type="button" className={"ui-srowbtn" + (danger ? " danger" : "")} onClick={onClick}>
+      {icon && (
+        <span className="ic" style={{ background: color }}>
+          {icon}
+        </span>
+      )}
+      <span className="lb">{label}</span>
+      {value != null && <span className="val">{value}</span>}
+      {children}
+      {onClick && <ChevronRight size={17} className="chev" />}
+    </button>
+  );
 
-      <div className="px-4 py-3 space-y-4">
-        {/* ─── 데이터 재설정 (마법사 단일 진입) ─── */}
-        <section
-          className="p-5 rounded-2xl"
-          style={{ background: "var(--surface-2)" }}
-        >
-          <div className="flex items-start gap-3 mb-4">
-            <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-xl"
-              style={{
-                background: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              🧙
-            </div>
-            <div className="flex-1 min-w-0">
-              <div
-                className="text-[15px] font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                교번 데이터 재설정
-              </div>
-              <p
-                className="text-[12px] mt-0.5 leading-relaxed"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                설정 마법사를 다시 실행해 ZIP 파일 등록부터 소속·교번 선택까지
-                새로 진행합니다.
-              </p>
-            </div>
+  return (
+    <div className="ui-scroll ui-settings" aria-label="설정">
+      {page === "main" ? (
+        <>
+          <h1 className="ui-h1" style={{ height: 40, display: "flex", alignItems: "center" }}>
+            설정
+          </h1>
+
+          <div className="ui-glabel">내 정보</div>
+          <div className="ui-group">
+            <label className="ui-srowbtn">
+              <span className="ic" style={{ background: "#3182f6" }}>
+                <Flag size={16} />
+              </span>
+              <span className="lb">소속</span>
+              <span className="val">{selectedDepot}</span>
+              <ChevronDown size={16} className="chev" />
+              <select className="ovl" value={selectedDepot} onChange={(e) => setSelectedDepot(e.target.value)}>
+                {DEPOTS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ui-srowbtn">
+              <span className="ic" style={{ background: "#3182f6" }}>
+                <UserIcon size={16} />
+              </span>
+              <span className="lb">내 이름</span>
+              <span className="val">{myName || "선택 안 함"}</span>
+              <ChevronDown size={16} className="chev" />
+              <select className="ovl" value={myName} onChange={(e) => setMyNameForDepot(selectedDepot, e.target.value)}>
+                {["", ...(nameList || [])].map((n) => (
+                  <option key={n || "_empty"} value={n}>
+                    {n || "(미선택)"}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenSetupWizard?.()}
-            className="w-full py-3 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2"
-            style={{
-              background: "var(--accent)",
-              color: "#ffffff",
-              boxShadow: "0 2px 8px rgba(49,130,246,0.22)",
-            }}
-          >
-            🧙 설정 마법사 실행
+          <div className="ui-glabel">교번 데이터</div>
+          <div className="ui-group">
+            <Row color="#00a878" icon={<Wand2 size={16} />} label="설정 마법사 다시 실행" onClick={() => onOpenSetupWizard?.()} />
+            <Row color="#f04452" icon={<CalendarDays size={16} />} label="공휴일" value="자동 등록 · 직접 추가" onClick={() => go("holiday")} />
+            {isTsvDepot && <Row color="#6b7684" icon={<FileText size={16} />} label="TSV 고급편집" onClick={() => go("tsv")} />}
+          </div>
+
+          <div className="ui-glabel">사람</div>
+          <div className="ui-group">
+            <Row color="#8a3ffc" icon={<Users size={16} />} label="인원·전화번호 편집" value={`${(nameList || []).length}명`} onClick={() => go("people")} />
+            <Row color="#8a3ffc" icon={<Palette size={16} />} label="사람별 강조 색" onClick={() => go("highlight")} />
+          </div>
+
+          <div className="ui-glabel">화면</div>
+          <div className="ui-group">
+            {import.meta.env.VITE_FORCE_LIGHT !== "1" && (
+            <div className="ui-srowbtn">
+              <span className="ic" style={{ background: "#4e5968" }}>
+                {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
+              </span>
+              <span className="lb">테마</span>
+              <div className="ui-seg" style={{ width: 150, "--i": theme === "dark" ? 1 : 0, "--n": 2 }}>
+                <button type="button" aria-selected={theme !== "dark"} onClick={() => setTheme?.("light")}>
+                  라이트
+                </button>
+                <button type="button" aria-selected={theme === "dark"} onClick={() => setTheme?.("dark")}>
+                  다크
+                </button>
+              </div>
+            </div>
+            )}
+            <Row color="#4e5968" icon={<Palette size={16} />} label="테마 색 · 글자 크기 · 글꼴" onClick={() => go("look")} />
+            <Row color="#4e5968" icon={<ImageIcon size={16} />} label="행로표 배율" value={`${Math.round((routeScaleByDepot?.[selectedDepot] ?? 1) * 100)}%`} onClick={() => go("scale")} />
+          </div>
+
+          <div className="ui-glabel">도움</div>
+          <div className="ui-group">
+            <Row color="#0ea5a5" icon={<Stethoscope size={16} />} label="저장소 진단" onClick={() => go("diag")} />
+          </div>
+
+          <button type="button" className="ui-danger" onClick={() => onResetAll?.()}>
+            <Trash2 size={17} />
+            모든 데이터 초기화
           </button>
-        </section>
-
-        {/* 2-컬럼 레이아웃 */}
-        <section className="grid md:grid-cols-2 gap-4 overflow-x-hidden">
-          {/* 왼쪽 컬럼 */}
-          <div>
-            <label className="block text-sm text-gray-300 mb-1">소속</label>
-            <select
-              className="w-full bg-gray-700 rounded-xl p-2 text-sm"
-              value={selectedDepot}
-              onChange={(e) => setSelectedDepot(e.target.value)}
-            >
-              {DEPOTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-
-            <label className="block text-sm text-gray-300 mb-1 mt-4">
-              내 이름
-            </label>
-            <select
-              className="w-full bg-gray-700 rounded-xl p-2 text-sm"
-              value={myName}
-              onChange={(e) => setMyNameForDepot(selectedDepot, e.target.value)}
-            >
-              {["", ...(nameList || [])].map((n) => (
-                <option key={n || "_empty"} value={n}>
-                  {n || "(미선택)"}
-                </option>
-              ))}
-            </select>
-
+          <div className="ui-note">초기화하면 교번·인원·공휴일·변경 기록이 모두 지워지고 설정 마법사가 다시 열려요</div>
+        </>
+      ) : (
+        <>
+          <div className="ui-subhead">
+            <button type="button" className="ui-back" onClick={() => go("main")}>
+              <ChevronLeft size={20} />
+              설정
+            </button>
+            <h1 className="ui-h1">{TITLES[page]}</h1>
+          </div>
+          <div className="ui-subbody">
+            {page === "people" && (
+              <>
             {/* ─── 인원 편집 ─── */}
             <div className="mt-5 p-4 rounded-2xl bg-gray-900/60 border border-gray-700/40">
               <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
@@ -728,7 +774,7 @@ export default function SettingsView(props) {
               )}
 
               {(peopleRows?.length || 0) > 0 && (
-                <div className="grid grid-cols-[28px_44px_1fr_120px] gap-2 px-1.5 pb-1 text-[10px] text-gray-500 border-b border-gray-700/50">
+                <div className="grid grid-cols-[24px_42px_minmax(56px,1fr)_minmax(0,1.4fr)] gap-2 px-1.5 pb-1 text-[10px] text-gray-500 border-b border-gray-700/50">
                   <span className="text-right">#</span>
                   <span>교번</span>
                   <span>이름</span>
@@ -775,7 +821,7 @@ export default function SettingsView(props) {
                     <div
                       key={`${row.name}-${i}`}
                       className={
-                        "grid grid-cols-[28px_44px_1fr_120px] gap-2 items-center p-2 rounded-md transition text-xs " +
+                        "grid grid-cols-[24px_42px_minmax(56px,1fr)_minmax(0,1.4fr)] gap-2 items-center p-2 rounded-md transition text-xs " +
                         (anyEditing
                           ? "bg-amber-900/30 ring-1 ring-amber-500/50"
                           : editModeOn
@@ -900,6 +946,10 @@ export default function SettingsView(props) {
               </div>
             </div>
 
+              </>
+            )}
+            {page === "holiday" && (
+              <>
             {/* 공휴일 관리 */}
             <div className="mt-5 p-4 rounded-2xl bg-gray-900/60 shadow-inner border border-gray-700/40 text-sm">
               <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
@@ -978,41 +1028,11 @@ export default function SettingsView(props) {
                 <br />• 일요일은 자동으로 '휴일' 처리됨
               </div>
             </div>
-          </div>
-
-          {/* 오른쪽 컬럼 */}
-          <div className="space-y-3">
-            {/* 테마 */}
-            <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
-              <div className="font-semibold mb-2">화면 테마</div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTheme?.("light")}
-                  className={
-                    "flex-1 px-3 py-2 rounded-xl text-xs font-medium border transition-colors " +
-                    (theme === "light"
-                      ? "bg-indigo-500/10 border-indigo-500 text-indigo-600"
-                      : "bg-gray-800 border-gray-700 text-gray-300")
-                  }
-                >
-                  ☀️ 라이트
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTheme?.("dark")}
-                  className={
-                    "flex-1 px-3 py-2 rounded-xl text-xs font-medium border transition-colors " +
-                    (theme === "dark"
-                      ? "bg-indigo-500/10 border-indigo-500 text-indigo-300"
-                      : "bg-gray-800 border-gray-700 text-gray-300")
-                  }
-                >
-                  🌙 다크
-                </button>
-              </div>
-            </div>
-
+              </>
+            )}
+            {page === "look" && <TextPrefsCard theme={theme} />}
+            {page === "scale" && (
+              <>
             {/* 행로표 이미지 배율 */}
             <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
               <div className="font-semibold mb-2">
@@ -1059,6 +1079,10 @@ export default function SettingsView(props) {
               </div>
             </div>
 
+              </>
+            )}
+            {page === "highlight" && (
+              <>
             {/* 강조 색상 */}
             <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
               <div className="font-semibold mb-2">특정 사람 강조 색상</div>
@@ -1128,9 +1152,10 @@ export default function SettingsView(props) {
                   })}
               </div>
             </div>
-          </div>
-        </section>
-
+              </>
+            )}
+            {page === "tsv" && (
+              <>
         {/* TSV 고급편집 (교대·교대(외) 전용) */}
         {(selectedDepot === "교대" || selectedDepot === "교대(외)") && (
           <TsvEditorSection
@@ -1157,6 +1182,10 @@ export default function SettingsView(props) {
           </section>
         )}
 
+              </>
+            )}
+            {page === "diag" && (
+              <>
         {/* ─── 저장소 진단 ─── */}
         <section className="rounded-2xl bg-slate-800/60 border border-slate-700 p-4">
           <div className="flex items-center gap-2 mb-2">
@@ -1193,28 +1222,11 @@ export default function SettingsView(props) {
           ></pre>
         </section>
 
-        {/* ─── 위험한 작업 ─── */}
-        <section className="rounded-2xl bg-red-950/30 border border-red-800/50 p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-sm font-semibold text-red-300">
-              ⚠️ 위험한 작업
-            </span>
+              </>
+            )}
           </div>
-          <p className="text-[11px] text-red-300/80 mb-3 leading-relaxed">
-            아래 버튼을 누르면 <b>모든 저장 데이터가 영구 삭제</b>됩니다:
-            <br />
-            ZIP 파일, 인원 정보, 공휴일, 일일 변경사항, 강조 색상, 그룹 설정 등
-            모두. 초기화 후에는 설정 마법사가 다시 실행됩니다.
-          </p>
-          <button
-            type="button"
-            onClick={() => onResetAll?.()}
-            className="w-full px-3 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold transition"
-          >
-            🗑️ 모든 데이터 초기화
-          </button>
-        </section>
-      </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1420,6 +1432,83 @@ function HolidaySourceInfo() {
         {when ? <span className="text-gray-400"> · 마지막 확인 {when}</span> : null}
       </div>
       <div className="text-gray-400">{meta.note}</div>
+    </div>
+  );
+}
+
+
+// 설정 › 화면: 글자 크기 · 글꼴 (바로 적용, 이 폰에만 저장)
+function TextPrefsCard({ theme }) {
+  const p = useUiPrefs();
+  const dark = theme === "dark";
+  const btn = (on) =>
+    "flex-1 min-w-0 px-1 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap " +
+    (on ? "bg-indigo-500/10 border-indigo-500 text-indigo-400" : "bg-gray-800 border-gray-700 text-gray-300");
+  return (
+    <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
+      {[
+        { key: "pl", title: "밝은 배경 색 (라이트 모드)", list: THEMES_LIGHT, mode: "light" },
+        { key: "pd", title: "어두운 배경 색 (다크 모드)", list: THEMES_DARK, mode: "dark" },
+      ]
+        .filter((g) => g.mode === "light" || import.meta.env.VITE_FORCE_LIGHT !== "1")
+        .map((g) => (
+        <div key={g.key} className="mb-3">
+          <div className="font-semibold mb-2 flex items-center gap-2">
+            {g.title}
+            {(dark ? "dark" : "light") === g.mode && <span className="ui-badge">지금 사용 중</span>}
+          </div>
+          <div className="ui-swatches">
+            {g.list.map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                className="ui-swatch"
+                aria-pressed={(p[g.key] || "blue") === o.v}
+                onClick={() => setUiPrefs({ [g.key]: o.v })}
+              >
+                <span className="bgchip" style={{ background: o.bg }}>
+                  <i style={{ background: o.c[0] }} />
+                  <i style={{ background: o.c[1] }} />
+                  <i style={{ background: o.c[2] }} />
+                  <i style={{ background: o.c[3] }} />
+                </span>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="-mt-1 mb-3 text-[11px] text-gray-400">라이트·다크 각각 골라 두면 모드를 바꿀 때 자동으로 바뀌어요 · 큰 점 = 강조 색, 작은 점 = 주간·야간·대기</div>
+      <div className="font-semibold mb-2">글자 크기</div>
+      <div className="flex gap-1.5">
+        {FONT_SCALES.map((o) => (
+          <button key={o.v} type="button" className={btn(Number(p.fs) === o.v)} onClick={() => setUiPrefs({ fs: o.v })}>
+            <span style={{ fontSize: `${13 * o.v}px` }}>{o.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="font-semibold mt-3 mb-2">글꼴</div>
+      <div className="flex gap-1.5">
+        {FONTS.map((o) => (
+          <button
+            key={o.v}
+            type="button"
+            className={btn(p.font === o.v)}
+            style={o.family ? { fontFamily: o.family } : undefined}
+            onClick={() => setUiPrefs({ font: o.v })}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 p-2.5 rounded-xl bg-gray-800 text-gray-300" style={{ lineHeight: 1.5 }}>
+        <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-day)" }}>10D</span>{" "}
+        <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-night)" }}>34D</span>{" "}
+        <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-dae)" }}>대3</span>{" "}
+        <span style={{ fontSize: "calc(14px * var(--ui-fs, 1))", fontWeight: 700 }}>출근 07:28 · 퇴근 17:31</span>
+        <div style={{ fontSize: "calc(12px * var(--ui-fs, 1))" }}>미리보기 · 이 폰에만 저장돼요</div>
+      </div>
+      <div className="mt-2 text-[11px] text-gray-400">프리텐다드·나눔고딕은 처음 한 번 인터넷으로 받아요.</div>
     </div>
   );
 }
