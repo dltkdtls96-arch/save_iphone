@@ -8,14 +8,66 @@ const nowMin = () => {
   return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
 };
 const left = (m) => {
-  const x = Math.max(0, Math.ceil(m));
-  if (x < 1) return "지금";
+  if (m <= 0) return "지금";
+  if (m < 10) {
+    // 10분 안쪽은 초까지 (회차 출발 신호 등)
+    const s = Math.ceil(m * 60);
+    const mm = Math.floor(s / 60),
+      ss = s % 60;
+    return mm ? `${mm}분${ss ? ` ${ss}초` : ""} 남음` : `${ss}초 남음`;
+  }
+  const x = Math.ceil(m);
   if (x < 60) return `${x}분 남음`;
   return `${Math.floor(x / 60)}시간${x % 60 ? ` ${x % 60}분` : ""} 남음`;
 };
+// 초가 있으면 HH:MM:SS
+const hms = (m) => {
+  const s = Math.round(m * 60);
+  return s % 60 ? `${hm(Math.floor(s / 60))}:${String(s % 60).padStart(2, "0")}` : hm(m);
+};
 
 // 타임라인 → 할 일 목록
-export function actionsOf(segs) {
+// 오늘 안심·월배 전원 동선 → 열차번호별 운전자 (승계 상대 찾기)
+export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date }) {
+  const key = date ? new Date(date).toDateString() : "";
+  return React.useMemo(() => {
+    const byTrain = new Map();
+    if (!parsedByDepot || !rowAtDateFor) return { byTrain };
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    const tm = new Date(d);
+    tm.setDate(tm.getDate() + 1);
+    const nd = dayTypeOf(tm, holidaySet);
+    for (const depot of ["안심", "월배"]) {
+      for (const name of parsedByDepot[depot]?.names || []) {
+        const row = rowAtDateFor(name, depot, d);
+        if (!row) continue;
+        let segs = [];
+        try {
+          segs = buildTimeline({ depot, row, inOut: computeInOut(row, d, holidaySet), date: d, holidaySet, nextDayType: nd }).segs;
+        } catch {}
+        const dia = typeof row.dia === "number" ? `${row.dia}D` : String(row.dia || "");
+        for (const s of segs)
+          if (s.type === "DRIVE") {
+            if (!byTrain.has(s.leg.no)) byTrain.set(s.leg.no, []);
+            byTrain.get(s.leg.no).push({ id: `${depot}::${name}`, name, depot, dia, leg: s.leg });
+          }
+      }
+    }
+    return { byTrain };
+  }, [parsedByDepot, rowAtDateFor, computeInOut, holidaySet, key]);
+}
+const who = (x) => (x ? `${x.depot === "안심" ? "안" : "월"} ${x.dia} ${x.name}` : "");
+function giverOf(crew, me, L) {
+  const c = (crew?.byTrain?.get(L.no) || []).filter((x) => x.id !== me && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
+  return c.sort((a, b) => b.leg.arr - a.leg.arr)[0] || null;
+}
+function takerOf(crew, me, L) {
+  const c = (crew?.byTrain?.get(L.no) || []).filter((x) => x.id !== me && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30);
+  return c.sort((a, b) => a.leg.dep - b.leg.dep)[0] || null;
+}
+
+export function actionsOf(segs, crew, me) {
   const out = [];
   segs.forEach((s, i) => {
     const prev = segs[i - 1];
@@ -25,7 +77,10 @@ export function actionsOf(segs) {
         const next = segs[i + 1];
         if (prev?.type === "DRIVE") {
           // 내리자마자 같은 승강장에서 이어 타기 (승계는 DRIVE 쪽에서 따로 넣음)
-          out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : "" });
+          {
+            const k = takerOf(crew, me, prev.leg);
+            out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: (k ? `→ ${who(k)}에게 ${prev.leg.no} 승계 · ` : "") + (next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : "") });
+          }
         } else if (next?.type === "DRIVE") out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${next.leg.from} ${next.leg.no} 승계 ${hm(next.s)}` });
         else if (no) out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${no} 승계` });
         break;
@@ -33,6 +88,15 @@ export function actionsOf(segs) {
       case "B_YARD": {
         const next = segs[i + 1];
         out.push({ t: s.s, imp: 3, title: "출고선으로 이동", sub: next?.type === "DRIVE" ? `${next.leg.no} 출고 ${hm(next.s)}` : "출고 준비" });
+        break;
+      }
+      case "TURN": {
+        // 종착역 회차: 출발 신호는 출발 4분 30초 전, 그리고 출발
+        const go = segs[i + 1];
+        if (go?.type === "DRIVE" && !/승강장/.test(s.text || "")) {
+          out.push({ t: go.s - 4.5, imp: 3, title: "출발 신호", sub: `${s.where} ${go.leg.no} ${hms(go.s)} 출발 · 4분 30초 전` });
+          out.push({ t: go.s, imp: 3, title: `${s.where} ${go.leg.no} 출발`, sub: `→ ${go.leg.to} ${hm(go.e)} 도착` });
+        }
         break;
       }
       case "MEAL":
@@ -57,13 +121,18 @@ export function actionsOf(segs) {
         if (L.k === "F") out.push({ t: s.s, imp: 3, title: `${L.no} 출고`, sub: `${L.from} → ${L.to}` });
         else if (!(prev?.type === "TURN" && !/승강장/.test(prev.text || "")))
           // 차받기 · 승계 시각은 항상 표시 (승강장으로 나가는 시각이 지나도 남아 있게)
-          out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: `${L.from} → ${L.to} ${hm(s.e)} 도착` });
+          {
+            const g = giverOf(crew, me, L);
+            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음 · ${L.to} ${hm(s.e)} 도착` : `${L.from} → ${L.to} ${hm(s.e)} 도착` });
+          }
         const nx = segs[i + 1];
         if (nx?.type === "TURN" && !/승강장/.test(nx.text || "")) {
           const go = segs[i + 2];
-          out.push({ t: s.e, imp: 1, title: `${L.to} 회차`, sub: go?.type === "DRIVE" ? `${go.leg.no} ${hm(go.s)} 출발` : "" });
-        } else if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25)))
-          out.push({ t: s.e, imp: 2, title: L.k === "G" ? "입고 끝" : `${L.to} 도착 · 하차`, sub: `${L.no}` });
+          out.push({ t: s.e, imp: 2, title: `${L.to} 도착 · 회차`, sub: go?.type === "DRIVE" ? `신호 ${hms(go.s - 4.5)} · ${go.leg.no} ${hm(go.s)} 출발` : "" });
+        } else if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25))) {
+          const k = L.k === "G" ? null : takerOf(crew, me, L);
+          out.push({ t: s.e, imp: k ? 3 : 2, title: L.k === "G" ? "입고 끝" : `${L.to} 도착 · 하차`, sub: k ? `→ ${who(k)}에게 ${L.no} 승계 (교대)` : `${L.no}` });
+        }
         break;
       }
       default:
@@ -86,10 +155,10 @@ export function actionsOf(segs) {
 }
 
 // 근무 중이면 { now, acts } — 아니면 null
-export function useNextUp({ depot, row, inOut, holidaySet }) {
+export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
   const [t, setT] = React.useState(nowMin);
   React.useEffect(() => {
-    const id = setInterval(() => setT(nowMin()), 15000);
+    const id = setInterval(() => setT(nowMin()), 5000);
     const vis = () => document.visibilityState === "visible" && setT(nowMin());
     document.addEventListener("visibilitychange", vis);
     return () => {
@@ -115,7 +184,7 @@ export function useNextUp({ depot, row, inOut, holidaySet }) {
     end = segs[segs.length - 1].e;
   // 출근 30분 전부터 퇴근까지
   if (t < start || t > end) return null;
-  const acts = actionsOf(segs).filter((a) => a.t > t - 0.5);
+  const acts = actionsOf(segs, crew, me).filter((a) => a.t > t - 0.5);
   if (!acts.length) return null;
   return { t, acts };
 }
@@ -143,7 +212,7 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
         <div className="nx-main">
           <div className="nx-left">
             <b>{left(m0)}</b>
-            <small>{hm(a0.t)}</small>
+            <small>{hms(a0.t)}</small>
           </div>
           <div className="nx-what">
             <b>{a0.title}</b>
@@ -154,7 +223,7 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
           <div className="nx-rest">
             {rest.slice(0, 4).map((a, i) => (
               <span key={i} className={a.imp >= 3 ? "imp" : ""}>
-                <b>{hm(a.t)}</b> {a.title}
+                <b>{hms(a.t)}</b> {a.title}
                 <i>{left(a.t - t).replace(" 남음", "")}</i>
               </span>
             ))}
