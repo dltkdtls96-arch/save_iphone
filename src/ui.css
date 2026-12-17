@@ -941,3 +941,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .ui-namegrp-tag { display: inline-flex; align-items: center; padding: 0 4px 0 8px; font-weight: 900; color: var(--accent); font-size: calc(14px * var(--ui-fs, 1)); }
 /* 작은 화면(short)에서도 칸은 정사각형 */
 .ui-short .ui-rchip, .ui-short .ui-rlabel { aspect-ratio: 1 / 1; height: auto; }
+
+/* 승무교대 줄 */
+.cl-ho .eta { display: flex; flex-direction: column; line-height: 1.15; }
+.cl-ho .eta small { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.cl-ho .no { font-size: 12px; }
+.cl-ho-pp { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+.cl-ho-pp .arr { color: var(--text-muted); font-weight: 800; }
