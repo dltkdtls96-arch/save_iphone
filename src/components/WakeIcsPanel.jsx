@@ -1,4 +1,5 @@
 // /project/workspace/src/components/WakeIcsPanel.jsx
+import ShortcutCard from "./ui/ShortcutCard";
 import React from "react";
 import { hasAndroidAlarm, sendAndroidAlarms } from "../utils/androidAlarm";
 import Stepper from "./ui/Stepper";
@@ -333,6 +334,7 @@ export default function WakeIcsPanel(props) {
   /* ===== 렌더 ===== */
   return (
     <div className="ui-alarm">
+      <ShortcutCard />
       {!inTime ? (
         <div className="ui-acard ui-empty">
           <Bell size={22} />

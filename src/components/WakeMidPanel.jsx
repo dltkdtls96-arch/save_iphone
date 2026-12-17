@@ -1,4 +1,5 @@
 // src/components/WakeMidPanel.jsx
+import ShortcutCard from "./ui/ShortcutCard";
 import React from "react";
 import Stepper from "./ui/Stepper";
 import { Bell, Moon } from "lucide-react";
@@ -711,6 +712,7 @@ export default function WakeMidPanel({
 
   return (
     <div className="ui-alarm">
+      <ShortcutCard />
       {!baseHM ? (
         <div className="ui-acard ui-empty">
           <Bell size={22} />
