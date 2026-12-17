@@ -51,20 +51,20 @@ export default function RosterBoard({ entries, grouped, bySurname, editMode, myN
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
   }, [bySurname, entries]);
   const body = surnameGroups ? (
-    surnameGroups.map(([k, list]) => (
-      <section key={k}>
-        <h2 className="ui-sec">
-          <i style={{ background: "var(--accent)" }} />
-          {k}씨
-          <span>{list.length}명</span>
-        </h2>
-        <div className="ui-rgrid">
+    // 성씨 표시는 칸 하나로 끼워 넣어 촘촘하게 (줄을 따로 쓰지 않음)
+    <div className="ui-rgrid" style={{ marginTop: 10 }}>
+      {surnameGroups.map(([k, list]) => (
+        <React.Fragment key={k}>
+          <div className="ui-rlabel" aria-label={`${k}씨 ${list.length}명`}>
+            <b>{k}</b>
+            <small>{list.length}</small>
+          </div>
           {list.map((e) => (
             <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
           ))}
-        </div>
-      </section>
-    ))
+        </React.Fragment>
+      ))}
+    </div>
   ) : grouped ? (
     GROUPS.map((g) => {
       let list = entries.filter((e) => g.kinds.includes(e.kind));

@@ -129,6 +129,9 @@ export function actionsOf(segs, crew, me) {
       case "DRIVE": {
         const L = s.leg;
         if (L.k === "F") out.push({ t: s.s, imp: 3, title: `${L.no} 출고`, sub: `${L.from} → ${L.to}` });
+        else if (prev?.type === "TURN" && segs[i - 2]?.type === "SLEEP")
+          // 역 주박 뒤 첫 열차: 차받기 아님
+          out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 첫 열차 출발`, sub: `${L.from} 주박 → ${L.to} ${hm(s.e)} 도착` });
         else if ((prev?.type === "TURN" && prev.cont) || (prev?.type === "DRIVE" && String(prev.leg.no).replace(/\D/g, "") === String(L.no).replace(/\D/g, "")))
           // 같은 열차 이어서 (입고 등) — 차받기 아님
           out.push({ t: s.s, imp: 2, title: `${L.from} ${L.no} ${L.k === "G" ? "입고" : "이어서 출발"}`, sub: `${L.from} → ${L.to} ${hm(s.e)} 도착` });
@@ -169,8 +172,21 @@ export function actionsOf(segs, crew, me) {
       default:
     }
   });
+  // 비번 아침: 첫 열차 1시간 전까지 입력 (기지 출고는 기지에서, 역 주박은 운용에 전화)
+  const si = segs.findIndex((x) => (x.type === "B_SLEEP" || x.type === "SLEEP") && x.s % 1440 < 1);
+  if (si >= 0) {
+    const sl = segs[si];
+    const fd = segs.find((x, j) => j > si && x.type === "DRIVE");
+    if (fd) {
+      const L = fd.leg;
+      const at = L.k === "F" || sl.type === "SLEEP" ? L.dep - 60 : L.dep - 30; // 역 승계면 30분 전 입력
+      if (sl.type === "SLEEP") out.push({ t: at, imp: 3, title: `운용에 전화로 입력`, sub: `${sl.where} 주박 · 첫 열차 ${L.no} ${hm(L.dep)} 1시간 전까지` });
+      else out.push({ t: at, imp: 3, title: L.k === "F" ? "출고 입력 (기지)" : "입력 (기지)", sub: `${L.no} ${hm(L.dep)} ${L.k === "F" ? "출고 1시간" : `${L.from} 승계 30분`} 전까지` });
+      if (sl.type === "B_SLEEP") out.push({ t: sl.e, imp: 2, title: "기상", sub: `${L.no} ${hm(L.dep)} ${L.k === "F" ? "출고" : L.from}` });
+    }
+  }
   const last = segs[segs.length - 1];
-  if (last?.type === "B_SLEEP" && last.s >= 1) out.push({ t: last.s, imp: 2, title: "야간기지입고 · 휴게", sub: "다음날 첫 출고까지 기지에서 휴게" });
+  if (last?.type === "B_SLEEP" && last.s >= 1) out.push({ t: last.s, imp: 2, title: "야간기지입고 · 휴게", sub: "다음날 첫 열차 1시간 전까지 입력" });
   else if (last) out.push({ t: last.e, imp: 2, title: "퇴근", sub: "" });
   out.sort((a, b) => a.t - b.t);
   // 같은 시각(1분 안) 할 일은 하나로 합치기
@@ -211,12 +227,25 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
       return [];
     }
   }, [depot, row?.dia, inOut?.in, inOut?.out, holidaySet, dayKey]);
+  // 야간이면 다음날 비번 아침(주박 → 입력 → 첫 열차)까지 이어서
+  const morning = React.useMemo(() => {
+    const n = typeof row?.dia === "number" ? row.dia : null;
+    if (n == null || n < 25 || (depot !== "안심" && depot !== "월배")) return [];
+    try {
+      const tm = new Date();
+      tm.setHours(0, 0, 0, 0);
+      tm.setDate(tm.getDate() + 1);
+      return buildTimeline({ depot, row: { dia: `${n}~` }, inOut: null, date: tm, holidaySet }).segs.map((s) => ({ ...s, s: s.s + 1440, e: s.e + 1440, ...(s.leg ? { leg: { ...s.leg, dep: s.leg.dep + 1440, arr: s.leg.arr + 1440 } } : {}) }));
+    } catch {
+      return [];
+    }
+  }, [depot, row?.dia, holidaySet, dayKey]);
   if (!segs.length) return null;
   const start = segs[0].s,
-    end = segs[segs.length - 1].e;
-  // 출근 30분 전부터 퇴근까지
+    end = Math.max(segs[segs.length - 1].e, morning.length ? morning[morning.length - 1].e : 0);
+  // 출근 30분 전부터 퇴근(야간이면 다음날 아침)까지
   if (t < start || t > end) return null;
-  const acts = actionsOf(segs, crew, me).filter((a) => a.t > t - 0.5);
+  const acts = [...actionsOf(segs, crew, me), ...(morning.length ? actionsOf(morning, crew, me) : [])].filter((a) => a.t > t - 0.5).sort((a, b) => a.t - b.t);
   if (!acts.length) return null;
   return { t, acts };
 }

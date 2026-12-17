@@ -469,7 +469,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                       <span className="cm-staff none">근무 시간 아님</span>
                     )}
                   </div>
-                  <div className="cm-staff-sub">평일 08:20 ~ 18:00</div>
+                  <div className="cm-staff-sub">평일 08:20 ~ 18:15</div>
                 </div>
               </div>
             );
