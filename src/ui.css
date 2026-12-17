@@ -699,7 +699,7 @@ html:not(#_) .ui-cell.sel { box-shadow: inset 0 0 0 2.5px var(--accent) !importa
 .cl-chip em, .cm-dot em { font-style: normal; font-size: .85em; font-weight: 700; color: var(--text-muted); margin-left: 2px; }
 
 /* ───────── 지금 위치 v2 ───────── */
-.cl-sticky { position: sticky; top: 0; z-index: 6; background: var(--bg-base); padding: 6px 0 8px; margin: 0 -2px; padding-left: 2px; padding-right: 2px; }
+.cl-sticky { position: sticky; top: 0; z-index: 6; background: var(--bg-base); padding: 6px 0 8px; }
 .cl-tbar { display: flex; align-items: center; gap: 10px; background: var(--card-strong); border-radius: 16px; padding: 6px 12px; box-shadow: var(--card-shadow); }
 .cl-clock { flex: none; display: flex; flex-direction: column; align-items: flex-start; font-size: calc(22px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .cl-clock .ui-badge { margin-top: 2px; }
@@ -780,7 +780,7 @@ html:not(#_) .ui-cell.sel { box-shadow: inset 0 0 0 2.5px var(--accent) !importa
 .ui-groupv .cl { margin-top: 2px; }
 .cl-tbar2 { align-items: center; padding: 1px; }
 .cl-kp { flex-direction: row; align-items: center; gap: 5px; height: 32px; padding: 0 10px; }
-.cl-inc.hit { background: var(--accent-soft); border-radius: 10px; margin: 0 -6px; padding-left: 6px; padding-right: 6px; }
+.cl-inc.hit { background: var(--accent-soft); border-radius: 10px; padding-left: 6px; padding-right: 6px; }
 .cl-inc.hit .eta { color: var(--accent); }
 .cl-rbtn { flex: none; width: 36px; height: 36px; border-radius: 11px; background: var(--surface-2); color: var(--text-sub); display: flex; align-items: center; justify-content: center; }
 .cl-rules { display: grid; gap: 12px; padding: 4px 0; }
@@ -869,3 +869,17 @@ nav.ui-tabbar button { -webkit-touch-callout: none; }
 .nx.hot .nx-lb svg { animation: nx-ring 1.2s ease-in-out infinite; }
 @keyframes nx-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-6deg); } }
 @media (prefers-reduced-motion: reduce) { .nx.hot .nx-lb svg { animation: none; } }
+
+/* 옆으로 밀리는 것 막기 (휴가장부 iframe 안 포함) */
+html, body { max-width: 100%; overflow-x: hidden; }
+.ui-scroll, .ui-screen { overflow-x: hidden; }
+.cl, .cl-sticky, .cl-tbar2, .cl-card, .cm-site, .cm-line { max-width: 100%; min-width: 0; }
+.cl-tbar2 > * { flex-shrink: 0; }
+.nx-bus { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding: 7px 10px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--card-strong)); color: var(--accent); }
+.nx-bus b { font-size: calc(15px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); font-variant-numeric: tabular-nums; }
+.nx-bus span { font-size: calc(12.5px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-sub); }
+.nx-bus i { margin-left: auto; font-style: normal; font-size: calc(14px * var(--ui-fs, 1)); font-weight: 800; color: var(--accent); white-space: nowrap; }
+.nx-bus small { flex-basis: 100%; font-size: calc(11.5px * var(--ui-fs, 1)); color: var(--text-muted); font-weight: 600; padding-left: 22px; }
+.nx-turn { background: color-mix(in srgb, var(--dia-night) 13%, var(--card-strong)); color: var(--dia-night); }
+.nx-turn i { color: var(--dia-night); }
+.cl-tbar2, .ui-sheet-body { position: relative; }
