@@ -125,16 +125,35 @@ function nearestBusTo(site, day, target, deadline) {
   return L[L.length - 1];
 }
 
+// 승계 상대 후보: 같은 열차번호 + (2호선) 같은 차량 DIA
+export function trainCands(byTrain, L) {
+  const a = byTrain?.get(L.no) || [];
+  if (L.car == null) return a;
+  const b = (byTrain.get("car:" + L.car) || []).filter((x) => !a.includes(x));
+  return b.length ? a.concat(b) : a;
+}
+export function addTrain(byTrain, leg, item) {
+  if (!byTrain.has(leg.no)) byTrain.set(leg.no, []);
+  byTrain.get(leg.no).push(item);
+  if (leg.car != null) {
+    const k = "car:" + leg.car;
+    if (!byTrain.has(k)) byTrain.set(k, []);
+    byTrain.get(k).push(item);
+  }
+}
+
 // ─ 승무다이아 열차 ─
 function legsOf(key, day) {
   const L = TT.days?.[day]?.[key];
   if (!Array.isArray(L)) return [];
   // 행로표의 "21:03 안23 #1251(안심회차)" 는 시간표에 "1251 안심 20:08 → 안심 21:03" 처럼 들어있음.
   // 실제로는 그 시각(도착 시각)에 그 역에서 차를 넘겨받는 것 → 운전 구간이 아님
-  return L.map(([k, no, from, dep, to, arr]) => {
+  return L.map(([k, no, from, dep, to, arr, car]) => {
     // 자정 넘은 입고(24:00 → 00:00 으로 적힌 것)는 그날 밤으로
     if (dep < 180) (dep += 1440), (arr += 1440);
-    return from === to ? { k, no, from, dep: arr - 0.2, to, arr, take: true } : { k, no, from, dep, to, arr };
+    const base = from === to ? { k, no, from, dep: arr - 0.2, to, arr, take: true } : { k, no, from, dep, to, arr };
+    if (car != null) base.car = car; // 2호선: 차량 DIA 번호 — 종착역에서 열차번호가 바뀌어도 같은 차
+    return base;
   }).sort((a, b) => a.dep - b.dep);
 }
 // 야간 다이아: 가장 긴 틈 기준으로 아침(전날 출근분) / 저녁 으로 나눔
