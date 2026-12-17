@@ -220,7 +220,7 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
     // 같은 열차가 번호만 바꿔 이어짐 (F1028→1028, 1846→G1846 입고 등): 차받기·승계 아님
     else if (opts.cont) seg(out, t, dep, null, "TURN", `${loc} 정차 · ${next.no} 이어서`, 3, { where: loc, cont: true });
     else if (nSite && loc !== ST_OF[nSite]) seg(out, t, dep, null, "TURN", `${loc} 승강장`, 2, { where: loc }); // 진천 등
-    else if (nSite) seg(out, t, dep, nSite, "S_PLAT", "승강장 · 승계 대기", 3);
+    // 같은 기관사가 같은 역에서 곧바로 이어 타면 회차 (안심·대곡 포함 — 다른 열차 승계 아님)
     else seg(out, t, dep, null, "TURN", opts.start ? `${loc} 승강장` : `${loc} 회차`, opts.start ? 2 : 3, { where: loc });
     return;
   }
