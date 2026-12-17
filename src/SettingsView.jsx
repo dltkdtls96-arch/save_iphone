@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import PasswordSettings from "./lock/PasswordSettings";
+import { randomPalette } from "./uiTheme";
 import { FONT_SCALES, FONTS, FONT_CATS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs, preloadFonts } from "./uiPrefs";
 import {
   saveCommonDataToDB,
@@ -1498,18 +1499,40 @@ function TextPrefsCard({ theme }) {
           {p[g.key] === "custom" && (() => {
             const ck = g.mode === "dark" ? "cd" : "cl";
             const cu = p[ck] || (g.mode === "dark" ? { bg: "#1b1f2a", accent: "#6aa8ff" } : { bg: "#eef1f5", accent: "#2f6feb" });
-            const set = (k, v) => setUiPrefs({ [ck]: { ...cu, [k]: v } });
+            const set = (patch) => setUiPrefs({ [ck]: { ...cu, ...patch } });
+            const auto = g.mode === "dark" ? { day: "#ffc342", night: "#5bc0ff", dae: "#c69cff" } : { day: "#d97706", night: "#2563eb", dae: "#7c3aed" };
+            const Pick = ({ k, label, opt }) => (
+              <label className={"ui-cpick" + (opt && !cu[k] ? " auto" : "")}>
+                <input type="color" value={cu[k] || (k === "card" ? cu.bg : auto[k]) || "#888888"} onChange={(e) => set({ [k]: e.target.value })} />
+                <span>{label}</span>
+                {opt &&
+                  (cu[k] ? (
+                    <button type="button" className="ui-cauto" onClick={(e) => (e.preventDefault(), set({ [k]: null }))}>
+                      자동으로
+                    </button>
+                  ) : (
+                    <small>자동</small>
+                  ))}
+              </label>
+            );
             return (
               <div className="ui-custom">
-                <label>
-                  <input type="color" value={cu.bg} onChange={(e) => set("bg", e.target.value)} />
-                  <span>배경 색</span>
+                <Pick k="bg" label="배경" />
+                <Pick k="accent" label="강조" />
+                <Pick k="card" label="카드" opt />
+                <Pick k="day" label="주간" opt />
+                <Pick k="night" label="야간" opt />
+                <Pick k="dae" label="대기" opt />
+                <label className="ui-cdepth">
+                  <span>
+                    카드 떠 보임 <b>{Math.round((cu.depth ?? 0.5) * 100)}</b>
+                  </span>
+                  <input type="range" min={0} max={1} step={0.05} value={cu.depth ?? 0.5} onChange={(e) => set({ depth: Number(e.target.value) })} />
                 </label>
-                <label>
-                  <input type="color" value={cu.accent} onChange={(e) => set("accent", e.target.value)} />
-                  <span>강조 색</span>
-                </label>
-                <small>두 가지만 고르면 카드·칸·글씨·테두리·주간/야간 색은 잘 보이게 자동으로 맞춰져요</small>
+                <button type="button" className="ui-crandom" onClick={() => setUiPrefs({ [ck]: randomPalette(g.mode === "dark") })}>
+                  🎲 무작위 추천
+                </button>
+                <small>배경·강조만 골라도 나머지(카드·칸·글씨·테두리·주간/야간/대기)는 잘 보이게 자동으로 맞춰져요 · '자동'인 색은 눌러서 직접 바꿀 수 있어요</small>
               </div>
             );
           })()}
@@ -1534,7 +1557,8 @@ function TextPrefsCard({ theme }) {
             key={o.v}
             type="button"
             className={btn(p.font === o.v)}
-            style={o.family ? { fontFamily: o.family } : undefined}
+            data-fp=""
+            style={{ "--fp": o.family || "system-ui, -apple-system, sans-serif", fontFamily: o.family || undefined }}
             onClick={() => setUiPrefs({ font: o.v })}
           >
             {o.label}

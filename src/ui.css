@@ -995,7 +995,6 @@ html[data-ui-gen] .ui-btn.primary, html[data-ui-gen] .cl-kp.on b, html[data-ui-g
 html[data-theme="dark"] .ui-card, html[data-theme="dark"] .cl-card, html[data-theme="dark"] .cl-tbar, html[data-theme="dark"] .ui-today {
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--text-main) 4%, transparent), transparent 40%);
 }
-html:not(#_) nav.ui-tabbar { background: color-mix(in srgb, var(--tabbar-bg) 82%, transparent) !important; -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); }
 
 /* 테마 직접 만들기 */
 .ui-swatch .bgchip.custom { position: relative; }
@@ -1036,3 +1035,32 @@ html:not(#_) nav.ui-tabbar { background: color-mix(in srgb, var(--tabbar-bg) 82%
   -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
 }
 .ui-fontcat { font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin: 6px 2px 5px; }
+
+/* ===== 하단 탭바: 위쪽 가장자리만 살짝 입체감 (탭바 바탕·아래쪽은 배경색 그대로) ===== */
+html:not(#_) nav.ui-tabbar {
+  box-shadow: 0 -0.5px 0 color-mix(in srgb, var(--text-main) 12%, transparent), 0 -10px 24px -14px rgba(0, 0, 0, 0.35) !important;
+}
+html:not(#_)[data-theme="dark"] nav.ui-tabbar {
+  box-shadow: 0 -0.5px 0 color-mix(in srgb, var(--text-main) 16%, transparent), 0 -12px 28px -14px rgba(0, 0, 0, 0.7) !important;
+}
+/* 탭 메뉴 글씨: 안 고른 건 또렷한 회색(배경과 섞은 단색), 고른 건 강조색 + 굵게 */
+html:not(#_) nav.ui-tabbar button { color: color-mix(in srgb, var(--text-main) 58%, var(--bg-base)) !important; font-weight: 650; }
+html:not(#_) nav.ui-tabbar button.text-blue-400 { color: var(--accent) !important; font-weight: 800; }
+html:not(#_) nav.ui-tabbar button.text-blue-400 svg { stroke-width: 2.4; filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 45%, transparent)); }
+
+/* 글꼴 고르기: 버튼마다 자기 글꼴로 보이게 (전체 글꼴 설정보다 우선) */
+html body [data-fp], html body [data-fp] * { font-family: var(--fp) !important; }
+
+/* 테마 직접 만들기 — 세부 조정 */
+.ui-custom { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ui-cpick { position: relative; flex-direction: column; align-items: center !important; gap: 4px !important; padding: 8px 4px !important; text-align: center; }
+.ui-cpick > span { font-size: 12.5px; }
+.ui-cpick small, .ui-cauto { font-size: 10.5px !important; color: var(--text-muted); font-weight: 600; }
+.ui-cauto { color: var(--accent) !important; background: none; border: 0; padding: 0; }
+.ui-cpick.auto input[type="color"] { opacity: .55; }
+.ui-cdepth { grid-column: 1 / -1; display: grid !important; gap: 4px; padding: 8px 12px !important; }
+.ui-cdepth span { display: flex; justify-content: space-between; font-size: 12.5px; }
+.ui-cdepth b { color: var(--accent); }
+.ui-cdepth input { width: 100%; accent-color: var(--accent); }
+.ui-crandom { grid-column: 1 / -1; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.ui-crandom:active { transform: scale(.97); }

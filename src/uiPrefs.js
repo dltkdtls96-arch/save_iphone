@@ -125,7 +125,7 @@ export function currentTheme(p = getUiPrefs()) {
   const v = p[key] || "blue";
   if (v === "custom") {
     const cu = (dark ? p.cd : p.cl) || {};
-    return { dark, custom: true, v, bg: cu.bg || (dark ? "#1b1f2a" : "#eef1f5"), accent: cu.accent || (dark ? "#6aa8ff" : "#2f6feb") };
+    return { dark, custom: true, v, ...cu, bg: cu.bg || (dark ? "#1b1f2a" : "#eef1f5"), accent: cu.accent || (dark ? "#6aa8ff" : "#2f6feb") };
   }
   const t = (dark ? THEMES_DARK : THEMES_LIGHT).find((x) => x.v === v);
   return t ? { dark, ...t, accent: t.c[0] } : { dark, v };
@@ -135,7 +135,9 @@ export function applyThemeVars(p = getUiPrefs()) {
     const root = document.documentElement;
     const t = currentTheme(p);
     if (t.custom || t.gen) {
-      const vars = buildTheme({ bg: t.bg, accent: t.accent, dia: t.custom ? null : t.c.slice(1), dark: t.dark });
+      const vars = t.custom
+        ? buildTheme({ bg: t.bg, accent: t.accent, card: t.card || null, depth: t.depth ?? 0.5, dia: [t.day, t.night, t.dae], dark: t.dark })
+        : buildTheme({ bg: t.bg, accent: t.accent, dia: t.c.slice(1), dark: t.dark });
       for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
       root.dataset.uiGen = "1";
     } else {
