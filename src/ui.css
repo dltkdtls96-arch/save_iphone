@@ -894,3 +894,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .cl-steps .cl-step { padding: 0; height: 34px; min-width: 0; font-size: calc(13px * var(--ui-fs, 1)); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .cl-steps .cl-step.fwd { color: var(--accent); }
 .cl-range { touch-action: none; }
+
+/* 자기차 */
+.cl-rule.car { display: flex; flex-direction: column; gap: 6px; }
+.cl-rule.car small { color: var(--text-sub); font-size: calc(12px * var(--ui-fs, 1)); line-height: 1.4; }
+.cl-carin { display: flex; align-items: center; gap: 10px; }
+.cl-carin em { font-style: normal; flex: none; width: 92px; font-size: calc(13px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-main); }
+.cl-carin input { flex: 1; min-width: 0; height: 36px; border-radius: 10px; padding: 0 10px; background: var(--card-strong); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text-main); font-size: 16px; }
+.cm-busdot.car { border-radius: 6px; outline: 2px dashed currentColor; outline-offset: 1px; }
