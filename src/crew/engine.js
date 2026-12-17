@@ -18,7 +18,18 @@ export const RULES = {
   wakeBefore: 60, // 주박 후 첫 열차 몇 분 전 기상
   offSure: 10, // 내린 뒤 셔틀까지 이만큼 남으면 대기실 들렀다 감
   offDirect: 5, // 이보다 빠듯하면 바로 셔틀로 (그 사이는 반반)
+  // 자기차로 기지↔역 다니는 다이아 (쉼표로) — 출근 때 차 몰고 역으로, 일 끝나고 그 차로 기지로
+  carSure: "안27", // 거의 자기차
+  carMaybe: "안26", // 셔틀일 수도, 자기차일 수도
 };
+const CAR_RIDE = 6;
+const carList = (s) => String(s || "").split(/[\s,]+/).filter(Boolean);
+function carModeOf(key) {
+  if (!key) return null;
+  if (carList(RULES.carSure).includes(key)) return "sure";
+  if (carList(RULES.carMaybe).includes(key)) return "maybe";
+  return null;
+}
 export function setRules(patch) {
   Object.assign(RULES, patch || {});
 }
@@ -34,6 +45,7 @@ export const PLACE_TYPES = [
   { k: "B_YARD", label: (s) => `${s}기지 출고선 (입환)` },
   { k: "B_BUS", label: (s) => `${s}기지 셔틀 승강장` },
   { k: "BUS", label: (s) => `셔틀 이동 중 (${s}기지 ↔ ${ST_OF[s]}역)` },
+  { k: "CAR", label: (s) => `자기차 이동 중 (${s}기지 ↔ ${ST_OF[s]}역)` },
   { k: "S_BUS", label: (s) => `${ST_OF[s]}역 셔틀 승강장` },
   { k: "S_WAIT", label: (s) => `${ST_OF[s]}역 대기실` },
   { k: "S_PLAT", label: (s) => `${ST_OF[s]}역 승강장 (승계)` },
@@ -179,8 +191,6 @@ function goToBase(out, site, day, t0, deadline) {
 function goToStation(out, site, day, t0, deadline, preferAt) {
   let bus = preferAt != null ? nearestBusTo(site, day, preferAt, deadline) : lastBusBy(site, "base", day, deadline, t0);
   if (bus != null && bus < t0 - 15) bus = lastBusBy(site, "base", day, deadline, t0);
-  // 출근 무렵 셔틀을 타면 역에서 40분 넘게 기다려야 할 때 → 늦게까지 기지에 있다가 시간 맞는 셔틀로
-  if (bus != null && preferAt != null && deadline - (bus + BUS_RIDE) > 40) bus = lastBusBy(site, "base", day, deadline, t0) ?? bus;
   if (bus == null) {
     const s = Math.max(t0, deadline - 12);
     seg(out, s, s + 10, site, "BUS", "역으로 이동 (셔틀 없음)", 1);
@@ -250,8 +260,19 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
   // 다음이 역에서 타기
   if (nSite) {
     const platAt = dep - RULES.platBefore;
+    if (isBase(loc) && curSite === nSite && opts.car === "sure") {
+      // 자기차: 기지에 있다가 승계 15분쯤 전에 맞춰 차 몰고 역으로
+      const leave = Math.max(t, platAt - 15 - CAR_RIDE);
+      seg(out, t, leave, nSite, "B_WAIT", opts.start || "기지 대기실", 1);
+      seg(out, leave, leave + CAR_RIDE, nSite, "CAR", `자기차 → ${ST_OF[nSite]}역`, 1);
+      seg(out, leave + CAR_RIDE, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
+      seg(out, platAt, dep, nSite, "S_PLAT", `승강장 · ${next.no} 승계`, 3);
+      return;
+    }
     if (isBase(loc) && curSite === nSite) {
+      const n0 = out.length;
       const a = goToStation(out, nSite, day, t, dep - 8, opts.preferBus);
+      if (opts.car === "maybe") for (let i = n0; i < out.length; i++) if (out[i].type === "BUS") out[i].text += " (자기차일 수도)";
       // 셔틀 전 기지 대기
       const firstBusSeg = out.length && out[out.length - 2];
       if (firstBusSeg && firstBusSeg.type === "B_BUS" && firstBusSeg.s > t)
@@ -259,7 +280,13 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
       if (!opts.start && out.length >= 3) {
         // 기지에 막 들어온 경우: 식사 여부
       }
-      seg(out, a, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
+      // 출근 무렵 셔틀 다음 것도 시간 맞으면 → 그 사이는 "역 대기실 or 아직 기지" (둘 다 가능)
+      const b1 = a - BUS_RIDE;
+      const nb = opts.preferBus != null ? firstBusAfter(nSite, "base", day, b1 + 1) : null;
+      if (nb != null && nb - b1 <= 40 && nb + BUS_RIDE <= platAt - 10) {
+        seg(out, a, nb + BUS_RIDE, nSite, "S_WAIT", `${hm(b1)} 셔틀이면 역 대기실 · ${hm(nb)} 셔틀이면 아직 기지`, 1, { orType: "B_WAIT" });
+        seg(out, nb + BUS_RIDE, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
+      } else seg(out, a, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
       seg(out, platAt, dep, nSite, "S_PLAT", `승강장 · ${next.no} 승계`, 3);
       return;
     }
@@ -286,6 +313,7 @@ function driveSegs(out, legs) {
 }
 
 function chain(out, day, legs, homeSite, startLoc, startT, startOpts) {
+  // 자기차는 첫 승계(기지 → 역)에만
   let loc = startLoc,
     t = startT;
   legs.forEach((L, i) => {
@@ -297,9 +325,17 @@ function chain(out, day, legs, homeSite, startLoc, startT, startOpts) {
   return { loc, t };
 }
 
-function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 대기실 · 퇴근") {
+function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 대기실 · 퇴근", car = null) {
   const site = siteOfStation(loc) || homeSite;
   const end = Math.max(outT ?? t + 30, t + 15);
+  if (car === "sure" && !isBase(loc) && siteOfStation(loc)) {
+    // 아침에 몰고 온 자기차로 기지에 들어감
+    seg(out, t, t + 10, site, "S_WAIT", "대기실 · 종무 입력", 2);
+    seg(out, t + 10, t + 10 + CAR_RIDE, site, "CAR", "자기차 → 기지", 1);
+    const a = t + 10 + CAR_RIDE;
+    seg(out, a, Math.max(end, a + 5), site, "B_WAIT", endText, 2);
+    return Math.max(end, a + 5);
+  }
   if (isBase(loc)) {
     seg(out, t, end, site, "B_WAIT", "기지 대기실 · 마감 입력", 2);
     return end;
@@ -310,7 +346,7 @@ function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 대기실
     if (bus == null || bus - t > 45) {
       seg(out, t, t + 10, site, "S_WAIT", "대기실 · 종무 입력", 2);
       const s2 = t + 10;
-      seg(out, s2, s2 + 10, site, "BUS", "기지로 이동 (셔틀 없음)", 1);
+      seg(out, s2, s2 + 10, site, car ? "CAR" : "BUS", car ? "자기차 → 기지" : "기지로 이동 (셔틀 없음)", 1);
       seg(out, s2 + 10, Math.max(end, s2 + 15), site, "B_WAIT", "기지 대기실 · 퇴근 준비", 2);
       return Math.max(end, s2 + 15);
     }
@@ -322,7 +358,7 @@ function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 대기실
       // 반반: 대기실 들러 찍고 가거나, 바로 셔틀로
       seg(out, t, bus, site, "S_WAIT", `대기실 들렀다 ${hm(bus)} 셔틀 or 바로 셔틀 (반반)`, 1, { orType: "S_BUS" });
     } else seg(out, t, bus, site, "S_BUS", `바로 ${hm(bus)} 셔틀로 (빠듯)`, 2);
-    seg(out, bus, bus + BUS_RIDE, site, "BUS", `${hm(bus)} 셔틀 → 기지`, 2);
+    seg(out, bus, bus + BUS_RIDE, site, "BUS", `${hm(bus)} 셔틀 → 기지${car === "maybe" ? " (자기차일 수도)" : ""}`, 2);
     const a = bus + BUS_RIDE;
     seg(out, a, Math.max(end, a + 5), site, "B_WAIT", endText, 2);
     return Math.max(end, a + 5);
@@ -394,7 +430,8 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
   const preStart = Math.min(start - RULES.preWork, f.dep - 75);
   const homeBase = BASE_OF[siteOfStation(f.from) || home];
   seg(out, preStart, start, siteOfStation(homeBase), "B_WAIT", "출근 전 · 기지 대기실", 1);
-  const r = chain(out, day, legs, home, homeBase, start, { start: "출근 · 기지 대기실", preferBus: start });
+  const car = carModeOf(key);
+  const r = chain(out, day, legs, home, homeBase, start, { start: "출근 · 기지 대기실", preferBus: start, car });
   if (night) {
     // 저녁 끝 → 주박지 (다음날 아침 첫 열차 출발지)
     const nd = nextDayType || day;
@@ -404,13 +441,13 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     if (wSite) {
       if (!isBase(r.loc) && siteOfStation(r.loc)) {
         // 내린 뒤 셔틀은 퇴근과 같은 규칙 (여유 있으면 대기실 입력 → 첫 셔틀)
-        const a = finishDay(out, day, r.loc, r.t, r.t + 15, siteOfStation(r.loc), "기지 대기실");
+        const a = finishDay(out, day, r.loc, r.t, r.t + 15, siteOfStation(r.loc), "기지 대기실", car);
         seg(out, a, 1440 + 60, wSite, "B_SLEEP", "기지 주박", 1);
       } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "기지 주박", 1);
     } else seg(out, r.t + 5, 1440 + 60, null, "SLEEP", `${where} 주박`, 1, { where });
     return { segs: tidy(out), kind: "night", key };
   }
-  finishDay(out, day, r.loc, r.t, outT, home);
+  finishDay(out, day, r.loc, r.t, outT, home, undefined, car);
   return { segs: tidy(out), kind: "day", key };
 }
 
@@ -515,14 +552,14 @@ export function trainPos(leg, t) {
 export const STATIONS = TT.st;
 
 // 경계 근처는 "추정"으로: 예) 대기실→승강장은 5~3분 전 사이 어딘가
-const FUZZ_TO = { S_PLAT: 1.5, B_YARD: 5, MEAL: 5, B_BUS: 2, S_BUS: 2 };
+const FUZZ_TO = { S_PLAT: 1.5, B_YARD: 5, MEAL: 5, B_BUS: 2, S_BUS: 2, CAR: 5 };
 const FUZZ_FROM = { MEAL: 10 };
 const fuzzOf = (a, b) => {
   if (!a || !b || a.type === "DRIVE" || b.type === "DRIVE") return 0;
   if (a.e !== b.s && Math.abs(a.e - b.s) > 0.01) return 0;
   return Math.max(FUZZ_TO[b.type] || 0, FUZZ_FROM[a.type] || 0);
 };
-const SHORT = { B_WAIT: "기지 대기실", B_YARD: "출고선", B_BUS: "셔틀 승강장", BUS: "셔틀", S_BUS: "셔틀 승강장", S_WAIT: "대기실", S_PLAT: "승강장", MEAL: "식사", B_SLEEP: "주박", TURN: "승강장", SLEEP: "주박" };
+const SHORT = { B_WAIT: "기지 대기실", B_YARD: "출고선", B_BUS: "셔틀 승강장", BUS: "셔틀", CAR: "자기차", S_BUS: "셔틀 승강장", S_WAIT: "대기실", S_PLAT: "승강장", MEAL: "식사", B_SLEEP: "주박", TURN: "승강장", SLEEP: "주박" };
 export const shortName = (sg) => (sg ? SHORT[sg.type] || placeLabel(sg) : "");
 // { cur, alt, fuzzy } — alt 는 경계 너머 다른 곳
 export function stateAt(segs, t) {
