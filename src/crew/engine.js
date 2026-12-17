@@ -98,8 +98,8 @@ function firstBusAfter(site, from, day, t0) {
 function nearestBusTo(site, day, target, deadline) {
   const L = busesFrom(site, "base", day).filter((t) => t + BUS_RIDE <= deadline);
   if (!L.length) return null;
-  // 보통 출근 30분 전에 와 있으니 출근 10분 전 셔틀부터 탈 수 있음 → 그중 가장 이른 것 (다음 것은 "or")
-  const first = L.find((t) => t >= target - 10);
+  // 보통 출근 시각 바로 다음 셔틀 (10분 안쪽 앞 셔틀·그다음 셔틀은 "or" 로 따로 표시)
+  const first = L.find((t) => t >= target);
   if (first != null) return first;
   return L[L.length - 1];
 }
@@ -280,6 +280,21 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
         out.splice(out.length - 2, 0, { s: t, e: firstBusSeg.s, site: nSite, type: "B_WAIT", text: opts.start || "기지 대기실", conf: 1 });
       if (!opts.start && out.length >= 3) {
         // 기지에 막 들어온 경우: 식사 여부
+      }
+      // 출근 10분 안쪽 앞 셔틀을 탔을 수도 → 그 사이는 "아직 기지 or 역"
+      if (opts.preferBus != null) {
+        const b1m = a - BUS_RIDE;
+        const pre = busesFrom(nSite, "base", day).filter((b) => b >= opts.preferBus - 10 && b < b1m).pop();
+        if (pre != null && pre < b1m - 5) {
+          const e0 = b1m - 4;
+          for (let i = out.length - 1; i >= 0; i--) {
+            const x = out[i];
+            if (x.type !== "B_WAIT" || x.e <= pre || x.s >= e0) continue;
+            if (x.s >= pre && x.e <= e0) out.splice(i, 1);
+            else if (x.s < pre) x.e = pre;
+          }
+          seg(out, pre, e0, nSite, "B_WAIT", `${hm(pre)} 셔틀 탔으면 역 대기실 · 아니면 ${hm(b1m)} 셔틀`, 1, { orType: "S_WAIT" });
+        }
       }
       // 출근 무렵 셔틀 다음 것도 시간 맞으면 → 그 사이는 "역 대기실 or 아직 기지" (둘 다 가능)
       const b1 = a - BUS_RIDE;
