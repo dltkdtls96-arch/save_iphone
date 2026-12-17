@@ -368,15 +368,56 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     return out.sort((a, b) => a.L.arr - b.L.arr);
   };
 
+  // 이 쪽 역 승무교대 (5분 전 ~ 40분 뒤) — 내리는 사람 → 받는 사람
+  const handovers = (site) => {
+    const st = ST_OF[site];
+    const out = [];
+    for (const p of people)
+      for (const s of p.segs) {
+        if (s.type !== "DRIVE" || s.leg.take) continue;
+        const L = s.leg;
+        if (L.to !== st || L.arr < t - 5 || L.arr > t + 40) continue;
+        const k = trainCands(byTrain, L)
+          .filter((x) => x.p.id !== p.id && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30)
+          .sort((a, b) => a.leg.dep - b.leg.dep)[0];
+        if (k) out.push({ at: L.arr, inNo: L.no, outNo: k.leg.no, dep: k.leg.dep, from: byId.get(p.id), to: byId.get(k.p.id) });
+      }
+    return out.filter((x) => x.from && x.to).sort((a, b) => a.at - b.at);
+  };
+
   const Site = ({ site }) => {
     const g = (type) => groups.get(`${site}|${type}`) || [];
     const st = `${ST_OF[site]}역`;
     const walk = line === 2;
     const bus = [...g("BUS"), ...g("CAR"), ...g("WALK")];
     const inc = incoming(site);
+    const hos = handovers(site);
     const ops = opsTeams(today);
     return (
       <>
+        {hos.length > 0 && (
+          <div className="cl-card">
+            <div className="cl-card-h">
+              <ArrowLeftRight size={15} /> {st} 승무교대 <small>40분 안</small>
+            </div>
+            {hos.map((h, i) => (
+              <div key={i} className={"cl-inc cl-ho" + (h.dep < t ? " past" : "")}>
+                <span className="eta">
+                  <b>{hm(h.at)}</b>
+                  <small>{h.at > t ? `${Math.round(h.at - t)}분 뒤` : "교대 중"}</small>
+                </span>
+                <span className="no">
+                  {h.inNo === h.outNo ? h.inNo : `${h.inNo}→${h.outNo}`}
+                </span>
+                <span className="cl-ho-pp">
+                  <Chip p={h.from} />
+                  <span className="arr">→</span>
+                  <Chip p={h.to} />
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         {inc.length > 0 && (
           <div className="cl-card">
             <div className="cl-card-h">
