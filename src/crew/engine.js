@@ -210,7 +210,9 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
   // 같은 역에서 곧바로 이어 타기 (회차·승계)
   if (loc === next.from && dep - t < 25 && !isBase(loc)) {
     if (opts.turnHere) seg(out, t, dep, null, "TURN", `${loc} 회차`, 3, { where: loc });
-    else if (loc !== ST_OF[nSite]) seg(out, t, dep, null, "TURN", `${loc} 승강장`, 2, { where: loc }); // 진천 등: 같은 차 그대로
+    // 같은 열차가 번호만 바꿔 이어짐 (F1028→1028, 1846→G1846 입고 등): 차받기·승계 아님
+    else if (opts.cont) seg(out, t, dep, null, "TURN", `${loc} 정차 · ${next.no} 이어서`, 3, { where: loc, cont: true });
+    else if (nSite && loc !== ST_OF[nSite]) seg(out, t, dep, null, "TURN", `${loc} 승강장`, 2, { where: loc }); // 진천 등
     else if (nSite) seg(out, t, dep, nSite, "S_PLAT", "승강장 · 승계 대기", 3);
     else seg(out, t, dep, null, "TURN", opts.start ? `${loc} 승강장` : `${loc} 회차`, opts.start ? 2 : 3, { where: loc });
     return;
@@ -328,12 +330,14 @@ function driveSegs(out, legs) {
   }
 }
 
+// 번호의 숫자 부분이 같으면 같은 열차 (출고 F·입고 G·회송 R 은 앞뒤 운행과 이어짐)
+const sameTrain = (a, b) => !!a && !!b && !a.take && String(a.no).replace(/\D/g, "") === String(b.no).replace(/\D/g, "") && a.no !== b.no;
 function chain(out, day, legs, homeSite, startLoc, startT, startOpts) {
   // 자기차는 첫 승계(기지 → 역)에만
   let loc = startLoc,
     t = startT;
   legs.forEach((L, i) => {
-    bridge(out, day, loc, t, L, homeSite, i === 0 ? startOpts : { turnHere: legs[i - 1]?.take });
+    bridge(out, day, loc, t, L, homeSite, i === 0 ? startOpts : { turnHere: legs[i - 1]?.take, cont: sameTrain(legs[i - 1], L) });
     driveSegs(out, [L]);
     loc = L.to;
     t = L.arr;
@@ -415,10 +419,10 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     // 주박 → 기상(첫 열차 60분 전)
     const wake = f.dep - RULES.wakeBefore;
     if (isBase(f.from)) {
-      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 · 주박", 1, { sid: `${key}m` });
+      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       chain(out, day, morning, depot, f.from, wake, { start: "기상 · 기지" });
     } else if (fSite) {
-      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 · 주박", 1, { sid: `${key}m` });
+      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       const a = Math.max(wake + 15, f.dep - 20);
       seg(out, wake, a - 10, fSite, "B_WAIT", "기상 · 기지", 1);
       seg(out, a - 10, a, fSite, "BUS", "역으로 이동", 1);
@@ -458,8 +462,8 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
       if (!isBase(r.loc) && siteOfStation(r.loc)) {
         // 내린 뒤 셔틀은 퇴근과 같은 규칙 (여유 있으면 대기실 입력 → 첫 셔틀)
         const a = finishDay(out, day, r.loc, r.t, r.t + 15, siteOfStation(r.loc), "기지", car);
-        seg(out, a, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 주박", 1, { sid: `${key}e` });
-      } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 주박", 1, { sid: `${key}e` });
+        seg(out, a, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 다음날 출고까지 휴게 (잠)", 1, { sid: `${key}e` });
+      } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 다음날 출고까지 휴게 (잠)", 1, { sid: `${key}e` });
     } else seg(out, r.t + 5, 1440 + 60, null, "SLEEP", `${where} 주박`, 1, { where });
     return { segs: tidy(out), kind: "night", key };
   }
@@ -507,6 +511,7 @@ export function placeKey(sg) {
 export function placeLabel(sg) {
   if (!sg) return "";
   if (sg.type === "DRIVE") return "운전 중";
+  if (sg.type === "TURN" && sg.cont) return `${sg.where} 정차`;
   if (sg.type === "TURN") {
     if (/승강장/.test(sg.text || "")) return `${sg.where} 승강장`;
     const sec = Math.round((sg.e - sg.s) * 60);
