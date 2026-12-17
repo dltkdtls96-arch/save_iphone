@@ -27,25 +27,20 @@ export default function ShortcutCard() {
         <Check size={14} /> 단축어 「교번-알람-만들기」 받음 · 다시 받기 <ChevronDown size={14} />
       </button>
     );
+  // 한 줄로 작게: 처음 쓰는 사람은 [받기] 먼저 → 받았으면 [받음]으로 접기
   return (
-    <section className="ui-acard ui-sc">
-      <div className="ui-sc-h">
-        <span className="ui-sc-badge">처음이면 먼저</span>
-        <b>아이폰 단축어 받기</b>
-      </div>
-      <ol className="ui-sc-steps">
-        <li>
-          아래 버튼으로 단축어 <b>「교번-알람-만들기」</b>를 받아서 <b>단축어 추가</b>
-        </li>
-        <li>이 화면으로 돌아와서 알람 만들기</li>
-      </ol>
-      <a className="ui-btn primary ui-sc-btn" href={SHORTCUT_URL} target="_blank" rel="noopener noreferrer">
-        <Download size={18} />
-        단축어 받기
+    <div className="ui-sc">
+      <Download size={16} className="ic" />
+      <span className="tx">
+        <b>처음이면 단축어 먼저</b>
+        <small>「교번-알람-만들기」 받아서 추가</small>
+      </span>
+      <a className="ui-sc-get" href={SHORTCUT_URL} target="_blank" rel="noopener noreferrer">
+        받기
       </a>
-      <button type="button" className="ui-sc-done" onClick={() => save(true)}>
-        이미 받았어요
+      <button type="button" className="ui-sc-done" onClick={() => save(true)} aria-label="이미 받았어요">
+        받음
       </button>
-    </section>
+    </div>
   );
 }
