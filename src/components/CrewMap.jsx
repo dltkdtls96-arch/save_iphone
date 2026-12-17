@@ -4,9 +4,10 @@ import { TrainFront } from "lucide-react";
 import { trainPos, STATIONS } from "../crew/engine";
 
 const ROW = 24;
-const KEY_ST = new Set(["설화명곡", "대곡", "진천", "반월당1", "동대구역", "방촌", "안심", "하양"]);
+const KEY_ST = new Set(["설화명곡", "대곡", "진천", "반월당1", "동대구역", "방촌", "안심", "하양", "문양", "이곡", "반월당", "수성구청", "사월", "영남대"]);
 
-export function LineMap({ now, t, onOpen, myId, track }) {
+export function LineMap({ now, t, onOpen, myId, track, stations = STATIONS, firstDepot = "안심" }) {
+  const STATIONS_ = stations;
   const { left, right, idle } = React.useMemo(() => {
     const L = [],
       R = [],
@@ -20,7 +21,7 @@ export function LineMap({ now, t, onOpen, myId, track }) {
         if (!tp) continue;
         (tp.dir > 0 ? R : L).push({ p, pos: tp.pos, no: c.leg.no });
       } else if (c.type === "TURN" || c.type === "SLEEP") {
-        const i = STATIONS.indexOf(c.where);
+        const i = STATIONS_.indexOf(c.where);
         if (i >= 0) I.push({ p, pos: i, no: c.type === "SLEEP" ? "주박" : "회차" });
       }
     }
@@ -37,10 +38,10 @@ export function LineMap({ now, t, onOpen, myId, track }) {
     };
     // 회차·주박은 오른쪽 열에 같이
     return { left: lay(L), right: lay([...R, ...I.map((x) => ({ ...x, idle: true }))]), idle: I.length };
-  }, [now, t]);
-  const H = Math.max(STATIONS.length * ROW, ...left.map((x) => x.y + 26), ...right.map((x) => x.y + 26));
+  }, [now, t, STATIONS_]);
+  const H = Math.max(STATIONS_.length * ROW, ...left.map((x) => x.y + 26), ...right.map((x) => x.y + 26));
   const cls = (x, side) =>
-    "cm-train " + side + (x.idle ? " idle" : "") + " " + (x.p.depot === "안심" ? "an" : "wol") + (x.p.id === myId ? " me" : "") + (track.includes(x.p.id) ? " tr" : "");
+    "cm-train " + side + (x.idle ? " idle" : "") + " " + (x.p.depot === firstDepot ? "an" : "wol") + (x.p.id === myId ? " me" : "") + (track.includes(x.p.id) ? " tr" : "");
 
   return (
     <div className="cm-line">
@@ -52,8 +53,8 @@ export function LineMap({ now, t, onOpen, myId, track }) {
         <span>하선 (하양 방향) ▼</span>
       </div>
       <div className="cm-track" style={{ height: H }}>
-        <div className="cm-rail" style={{ height: STATIONS.length * ROW - ROW }} />
-        {STATIONS.map((s, i) => (
+        <div className="cm-rail" style={{ height: STATIONS_.length * ROW - ROW }} />
+        {STATIONS_.map((s, i) => (
           <div key={s} className={"cm-st" + (KEY_ST.has(s) ? " key" : "")} style={{ top: i * ROW }}>
             <span>{s.replace(/1$/, "")}</span>
           </div>

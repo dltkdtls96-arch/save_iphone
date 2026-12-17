@@ -22,6 +22,11 @@ import {
   STATIONS,
   RULES,
   setRules,
+  LINE_SITES,
+  lineOfDepot,
+  stationsOf,
+  BASE_OF,
+  ST_OF,
 } from "../crew/engine";
 
 // 위치 추정 기준 (사용자가 바꿀 수 있음)
@@ -75,7 +80,7 @@ try {
 } catch {}
 
 const TRACK_KEY = "crewTrack_v1";
-const LIVE_DEPOTS = ["안심", "월배"];
+// 노선별: 1호선 안심·월배 / 2호선 문양·경산
 const nowMin = () => {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
@@ -107,6 +112,8 @@ function spanAt(segs, t) {
 }
 
 export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop }) {
+  const line = lineOfDepot(selectedDepot);
+  const LIVE_DEPOTS = LINE_SITES[line];
   const [ruleTick, setRuleTick] = React.useState(0);
   const [rulesOpen, setRulesOpen] = React.useState(false);
   const rulesVer = rulesVerProp * 1000 + ruleTick;
@@ -149,11 +156,16 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
 
   const [tab, setTab] = React.useState(() => {
     try {
-      return localStorage.getItem("crewTab_v2") || "with";
+      const v = localStorage.getItem("crewTab_v2") || "with";
+      return v === "with" || v === "line" || LINE_SITES[lineOfDepot(selectedDepot)].includes(v) ? v : "with";
     } catch {
       return "안심";
     }
   });
+  React.useEffect(() => {
+    // 소속(노선)이 바뀌면 없는 탭은 "함께"로
+    if (tab !== "with" && tab !== "line" && !LIVE_DEPOTS.includes(tab)) setTab("with");
+  }, [line]);
   React.useEffect(() => {
     try {
       localStorage.setItem("crewTab_v2", tab);
@@ -224,7 +236,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       }
     }
     return list;
-  }, [parsedByDepot, rowAtDateFor, computeInOut, holidaySet, today, tomorrowType, rulesVer]);
+  }, [parsedByDepot, rowAtDateFor, computeInOut, holidaySet, today, tomorrowType, rulesVer, line]);
 
   // 열차번호 → 운전한 사람들 (승계 상대 찾기)
   const byTrain = React.useMemo(() => {
@@ -306,7 +318,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
 
   const toggleTrack = (id) => setTrack((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const chipCls = (p) =>
-    "cm-dot " + (p.depot === "안심" ? "an" : "wol") + " c" + (p.fuzzy ? 1 : p.cur?.conf || 1) + (p.fuzzy ? " fz" : "") + (me && p.id === me.id ? " me" : "") + (track.includes(p.id) ? " tr" : "") + (tags[p.id] ? " tg-" + tags[p.id] : "");
+    "cm-dot " + (p.depot === LIVE_DEPOTS[0] ? "an" : "wol") + " c" + (p.fuzzy ? 1 : p.cur?.conf || 1) + (p.fuzzy ? " fz" : "") + (me && p.id === me.id ? " me" : "") + (track.includes(p.id) ? " tr" : "") + (tags[p.id] ? " tg-" + tags[p.id] : "");
   const Chip = ({ p }) => (
     <button type="button" className={chipCls(p)} onClick={() => setOpen(p.id)}>
       {tags[p.id] === "close" && <Heart size={11} className="tgi" fill="currentColor" />}
@@ -345,12 +357,12 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
 
   // 이 쪽 역으로 곧 들어오는 열차 (30분 안)
   const incoming = (site) => {
-    const st = site === "안심" ? "안심" : "대곡";
+    const st = ST_OF[site];
     const out = [];
     for (const p of driving) {
       const L = p.cur.leg;
       if (L.take) continue;
-      if (L.to === st || (site === "월배" && L.to === "월배기지") || (site === "안심" && L.to === "안심기지")) {
+      if (L.to === st || L.to === BASE_OF[site]) {
         if (L.arr - t <= 30) out.push({ p, L });
       }
     }
@@ -359,8 +371,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
 
   const Site = ({ site }) => {
     const g = (type) => groups.get(`${site}|${type}`) || [];
-    const st = site === "안심" ? "안심역" : "대곡역";
-    const bus = [...g("BUS"), ...g("CAR")];
+    const st = `${ST_OF[site]}역`;
+    const walk = line === 2;
+    const bus = [...g("BUS"), ...g("CAR"), ...g("WALK")];
     const inc = incoming(site);
     const ops = opsTeams(today);
     return (
@@ -386,29 +399,29 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               <div className="cm-col-h">{st}</div>
               <Room title="승강장 (승계)" list={g("S_PLAT")} tone="hot" />
               <Room title="대기실" list={g("S_WAIT")} />
-              <Room title="셔틀 승강장" list={g("S_BUS")} />
+              {!walk && <Room title="셔틀 승강장" list={g("S_BUS")} />}
             </div>
             <div className="cm-lane">
               <div className="cm-lane-line" />
               <div className="cm-lane-ic">
-                <Bus size={15} />
+                {walk ? <span style={{ fontSize: 11, fontWeight: 800 }}>도보</span> : <Bus size={15} />}
               </div>
               {bus.map((p) => (
-                <button key={p.id} type="button" className={"cm-busdot " + (p.depot === "안심" ? "an" : "wol") + (p.cur?.type === "CAR" ? " car" : "")} onClick={() => setOpen(p.id)}>
+                <button key={p.id} type="button" className={"cm-busdot " + (p.depot === LIVE_DEPOTS[0] ? "an" : "wol") + (p.cur?.type === "CAR" ? " car" : "")} onClick={() => setOpen(p.id)}>
                   {p.name.slice(-2)}
                 </button>
               ))}
             </div>
             <div className="cm-col">
-              <div className="cm-col-h">{site}기지</div>
-              <Room title="대기실" list={g("B_WAIT")} />
-              <Room title="출고선 (입환)" list={g("B_YARD")} tone="hot" />
-              <Room title="셔틀 승강장" list={g("B_BUS")} />
+              <div className="cm-col-h">{BASE_OF[site]}</div>
+              <Room title={line === 2 ? "사업소" : "대기실"} list={g("B_WAIT")} />
+              {site !== "경산" && <Room title="출고선 (입환)" list={g("B_YARD")} tone="hot" />}
+              {!walk && <Room title="셔틀 승강장" list={g("B_BUS")} />}
             </div>
           </div>
           <div className="cm-grid2">
-            <Room title={site === "안심" ? "식사" : "식사 (대곡·월배)"} list={g("MEAL")} tone="meal" />
-            <Room title="야간기지입고 · 비번기지출고" list={now.filter((p) => p.cur?.type === "B_SLEEP" && p.cur.site === site)} tone="dim" />
+            <Room title={site === "월배" ? "식사 (대곡·월배)" : "식사"} list={g("MEAL")} tone="meal" />
+            <Room title={site === "경산" ? "사업소 휴게 (야간·비번)" : "야간기지입고 · 비번기지출고"} list={now.filter((p) => p.cur?.type === "B_SLEEP" && p.cur.site === site)} tone="dim" />
           </div>
           {(() => {
             const sb = now.filter((p) => p.cur?.type === "STANDBY" && p.depot === site);
@@ -445,9 +458,11 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                   <div className="cm-room-b">
                     {opsNames.length ? opsNames.map((n) => <span key={n} className="cm-staff">{n}</span>) : <span className="cm-staff none">명단 없음</span>}
                   </div>
-                  <div className="cm-staff-sub">
-                    오늘 주간 {ops.day}반 · 야간 {ops.night}반
-                  </div>
+                  {line === 1 && (
+                    <div className="cm-staff-sub">
+                      오늘 주간 {ops.day}반 · 야간 {ops.night}반
+                    </div>
+                  )}
                 </div>
                 <div className={"cm-room staff" + (gOpen ? "" : " off")}>
                   <div className="cm-room-h">
@@ -836,7 +851,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   const PersonRow = ({ p, label }) => (
     <button type="button" className="cl-prow" onClick={() => setOpen(p.id)}>
       {label && <span className="lb">{label}</span>}
-      <span className={"tag " + (p.depot === "안심" ? "an" : "wol")}>{p.depot === "안심" ? "안" : "월"}</span>
+      <span className={"tag " + (p.depot === LIVE_DEPOTS[0] ? "an" : "wol")}>{String(p.depot).charAt(0)}</span>
       <b>{p.dia}</b>
       <span className="nm">{p.name}</span>
       <span className="wh">{whereText(p)}</span>
@@ -921,16 +936,15 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             </>
           )}
         </div>
-        <div className="ui-seg" style={{ "--i": tab === "with" ? 0 : tab === "안심" ? 1 : tab === "월배" ? 2 : 3, "--n": 4 }} data-no-gesture>
+        <div className="ui-seg" style={{ "--i": tab === "with" ? 0 : tab === LIVE_DEPOTS[0] ? 1 : tab === LIVE_DEPOTS[1] ? 2 : 3, "--n": 4 }} data-no-gesture>
           <button type="button" aria-selected={tab === "with"} onClick={() => setTab("with")}>
             함께
           </button>
-          <button type="button" aria-selected={tab === "안심"} onClick={() => setTab("안심")}>
-            안심
-          </button>
-          <button type="button" aria-selected={tab === "월배"} onClick={() => setTab("월배")}>
-            월배
-          </button>
+          {LIVE_DEPOTS.map((d) => (
+            <button key={d} type="button" aria-selected={tab === d} onClick={() => setTab(d)}>
+              {d}
+            </button>
+          ))}
           <button type="button" aria-selected={tab === "line"} onClick={() => setTab("line")}>
             본선 {driving.length}
           </button>
@@ -1185,7 +1199,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             <div className="cl-card-h">
               <TrainFront size={15} /> 본선 운전 중 <small>{driving.length}명</small>
             </div>
-            {["안심", "월배"].map((dep) => {
+            {LIVE_DEPOTS.map((dep) => {
               const list = driving.filter((p) => p.depot === dep).sort((a, b) => String(a.dia).localeCompare(String(b.dia), "ko", { numeric: true }));
               return (
                 <div key={dep} className="cl-lgrp">
@@ -1217,7 +1231,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               {lineDetail ? "노선도 접기" : "노선도로 어느 역인지 자세히 보기"}
             </button>
           </div>
-          {lineDetail && <LineMap now={now} t={t} onOpen={setOpen} myId={me?.id} track={track} />}
+          {lineDetail && <LineMap now={now} t={t} onOpen={setOpen} myId={me?.id} track={track} stations={stationsOf(line)} firstDepot={LIVE_DEPOTS[0]} />}
         </>
       ) : (
         <Site site={tab} />
@@ -1226,7 +1240,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       <div className="cl-foot">
         가까운 동료 · 적당한 거리 표시는 이 폰에만 저장되고 다른 사람에게 보이지 않아요.
         <br />
-        근무 중 {onDuty}명 · GPS 없이 교번·시각표·셔틀로 추정한 위치예요. 진한 칩 = 확실(운전·승계) · 옅은 칩 = 추정(식사·대기) · 점선 = 이동 경계라 애매
+        근무 중 {onDuty}명 · GPS 없이 교번·시각표(행로표){line === 1 ? "·셔틀" : "·도보"}로 추정한 위치예요. 진한 칩 = 확실(운전·승계) · 옅은 칩 = 추정(식사·대기) · 점선 = 이동 경계라 애매
       </div>
 
       <BottomSheet
@@ -1244,7 +1258,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         }
       >
         <div className="cl-staffform" key={staffOpen ? JSON.stringify(staff) : "x"}>
-          {["안심", "월배"].map((sname) => (
+          {LIVE_DEPOTS.map((sname) => (
             <div key={sname} className="cl-staffgrp">
               <div className="cl-lgrp-h">{sname}</div>
               {[

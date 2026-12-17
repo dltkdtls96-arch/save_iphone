@@ -1,7 +1,7 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
 import { BellRing, ChevronRight, Bus, RefreshCw } from "lucide-react";
-import { buildTimeline, hm, placeLabel, dayTypeOf, RULES } from "../crew/engine";
+import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia } from "../crew/engine";
 
 const nowMin = () => {
   const d = new Date();
@@ -45,7 +45,7 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
     const tm = new Date(d);
     tm.setDate(tm.getDate() + 1);
     const nd = dayTypeOf(tm, holidaySet);
-    for (const depot of ["안심", "월배"]) {
+    for (const depot of SITES) {
       for (const name of parsedByDepot[depot]?.names || []) {
         const row = rowAtDateFor(name, depot, d);
         if (!row) continue;
@@ -64,7 +64,7 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
     return { byTrain };
   }, [parsedByDepot, rowAtDateFor, computeInOut, holidaySet, key]);
 }
-const who = (x) => (x ? `${x.depot === "안심" ? "안" : "월"} ${x.dia} ${x.name}` : "");
+const who = (x) => (x ? `${String(x.depot).charAt(0)} ${x.dia} ${x.name}` : "");
 function giverOf(crew, me, L) {
   const c = (crew?.byTrain?.get(L.no) || []).filter((x) => x.id !== me && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
   return c.sort((a, b) => b.leg.arr - a.leg.arr)[0] || null;
@@ -216,7 +216,7 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
   }, []);
   const dayKey = new Date().toDateString();
   const segs = React.useMemo(() => {
-    if (!row || (depot !== "안심" && depot !== "월배")) return [];
+    if (!row || !SITES.includes(depot)) return [];
     try {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -230,7 +230,7 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
   // 야간이면 다음날 비번 아침(주박 → 입력 → 첫 열차)까지 이어서
   const morning = React.useMemo(() => {
     const n = typeof row?.dia === "number" ? row.dia : null;
-    if (n == null || n < 25 || (depot !== "안심" && depot !== "월배")) return [];
+    if (n == null || !isNightDia(depot, n) || !SITES.includes(depot)) return [];
     try {
       const tm = new Date();
       tm.setHours(0, 0, 0, 0);
