@@ -441,7 +441,11 @@ export function placeKey(sg) {
 export function placeLabel(sg) {
   if (!sg) return "";
   if (sg.type === "DRIVE") return "운전 중";
-  if (sg.type === "TURN") return /승강장/.test(sg.text || "") ? `${sg.where} 승강장` : `${sg.where} 회차`;
+  if (sg.type === "TURN") {
+    if (/승강장/.test(sg.text || "")) return `${sg.where} 승강장`;
+    const sec = Math.round((sg.e - sg.s) * 60);
+    return `${sg.where} 회차 ${Math.floor(sec / 60)}분${sec % 60 ? ` ${sec % 60}초` : ""}`;
+  }
   if (sg.type === "SLEEP") return `${sg.where} 주박`;
   return PLACE_TEXT(sg.site, sg.type);
 }
