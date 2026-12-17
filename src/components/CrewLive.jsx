@@ -331,7 +331,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   const Site = ({ site }) => {
     const g = (type) => groups.get(`${site}|${type}`) || [];
     const st = site === "안심" ? "안심역" : "대곡역";
-    const bus = g("BUS");
+    const bus = [...g("BUS"), ...g("CAR")];
     const inc = incoming(site);
     const ops = opsTeams(today);
     return (
@@ -365,7 +365,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 <Bus size={15} />
               </div>
               {bus.map((p) => (
-                <button key={p.id} type="button" className={"cm-busdot " + (p.depot === "안심" ? "an" : "wol")} onClick={() => setOpen(p.id)}>
+                <button key={p.id} type="button" className={"cm-busdot " + (p.depot === "안심" ? "an" : "wol") + (p.cur?.type === "CAR" ? " car" : "")} onClick={() => setOpen(p.id)}>
                   {p.name.slice(-2)}
                 </button>
               ))}
@@ -1244,6 +1244,18 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               <input type="range" min={mn} max={mx} value={RULES[k]} onChange={(e) => changeRule({ [k]: Number(e.target.value) })} />
             </label>
           ))}
+          <div className="cl-rule car">
+            <span>자기차로 기지↔역 다니는 다이아</span>
+            <small>출근 때 차 몰고 역으로 가서, 일 끝나면 그 차로 기지로 들어가요. 쉼표로 여러 개 (예: 안27, 월30)</small>
+            <label className="cl-carin">
+              <em>거의 자기차</em>
+              <input key={"cs" + ruleTick} defaultValue={RULES.carSure} placeholder="안27" onBlur={(e) => changeRule({ carSure: e.target.value.trim() })} />
+            </label>
+            <label className="cl-carin">
+              <em>자기차일 수도</em>
+              <input key={"cm" + ruleTick} defaultValue={RULES.carMaybe} placeholder="안26" onBlur={(e) => changeRule({ carMaybe: e.target.value.trim() })} />
+            </label>
+          </div>
           <div className="cl-note">바꾸면 바로 다시 계산되고 이 폰에 저장돼요. 경계 근처(승강장 ±1.5분, 출고선 ±5분, 식사 시작 ±5분·끝 ±10분, 셔틀 승강장 ±2분)는 점선 칩으로 "추정" 표시돼요.</div>
           <div style={{ height: 16 }} />
         </div>
