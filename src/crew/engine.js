@@ -50,7 +50,7 @@ export const PLACE_TYPES = [
   { k: "S_WAIT", label: (s) => `${ST_OF[s]}역 대기실` },
   { k: "S_PLAT", label: (s) => `${ST_OF[s]}역 승강장 (승계)` },
   { k: "MEAL", label: (s) => `식사 (${s === "안심" ? "안심" : "대곡·월배"})` },
-  { k: "B_SLEEP", label: (s) => `${s}기지 주박` },
+  { k: "B_SLEEP", label: (s) => `${s} 야간기지입고` },
   { k: "OPS", label: (s) => `${s} 운용실` },
   { k: "GUIDE", label: (s) => `${s} 지도실` },
 ];
@@ -415,10 +415,10 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     // 주박 → 기상(첫 열차 60분 전)
     const wake = f.dep - RULES.wakeBefore;
     if (isBase(f.from)) {
-      seg(out, 0, wake, fSite, "B_SLEEP", "기지 주박", 1);
+      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 · 주박", 1, { sid: `${key}m` });
       chain(out, day, morning, depot, f.from, wake, { start: "기상 · 기지" });
     } else if (fSite) {
-      seg(out, 0, wake, fSite, "B_SLEEP", "기지 주박", 1);
+      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 · 주박", 1, { sid: `${key}m` });
       const a = Math.max(wake + 15, f.dep - 20);
       seg(out, wake, a - 10, fSite, "B_WAIT", "기상 · 기지", 1);
       seg(out, a - 10, a, fSite, "BUS", "역으로 이동", 1);
@@ -458,8 +458,8 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
       if (!isBase(r.loc) && siteOfStation(r.loc)) {
         // 내린 뒤 셔틀은 퇴근과 같은 규칙 (여유 있으면 대기실 입력 → 첫 셔틀)
         const a = finishDay(out, day, r.loc, r.t, r.t + 15, siteOfStation(r.loc), "기지", car);
-        seg(out, a, 1440 + 60, wSite, "B_SLEEP", "기지 주박", 1);
-      } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "기지 주박", 1);
+        seg(out, a, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 주박", 1, { sid: `${key}e` });
+      } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 주박", 1, { sid: `${key}e` });
     } else seg(out, r.t + 5, 1440 + 60, null, "SLEEP", `${where} 주박`, 1, { where });
     return { segs: tidy(out), kind: "night", key };
   }
@@ -501,6 +501,7 @@ export function placeKey(sg) {
   if (sg.type === "DRIVE") return "DRIVE";
   if (sg.type === "TURN" || sg.type === "SLEEP") return `X|${sg.where || ""}|${sg.type}`;
   if (sg.type === "STANDBY") return `STANDBY|${sg.sid}`; // 누구와도 같은 곳으로 안 묶임
+  if (sg.type === "B_SLEEP") return `SLEEP|${sg.sid || Math.round(sg.s)}`; // 자는 시간은 "같이" 로 안 묶음 (입고·출고 시각으로 따로)
   return `${sg.site}|${sg.type}`;
 }
 export function placeLabel(sg) {
@@ -513,6 +514,7 @@ export function placeLabel(sg) {
   }
   if (sg.type === "SLEEP") return `${sg.where} 주박`;
   if (sg.type === "STANDBY") return "대기 근무 · 위치 모름";
+  if (sg.type === "B_SLEEP") return `${sg.site} ${sg.s < 1 ? "비번기지출고" : "야간기지입고"}`;
   return PLACE_TEXT(sg.site, sg.type);
 }
 
@@ -575,7 +577,7 @@ const fuzzOf = (a, b) => {
   if (a.e !== b.s && Math.abs(a.e - b.s) > 0.01) return 0;
   return Math.max(FUZZ_TO[b.type] || 0, FUZZ_FROM[a.type] || 0);
 };
-const SHORT = { B_WAIT: "기지", B_YARD: "출고선", B_BUS: "셔틀 승강장", BUS: "셔틀", CAR: "자기차", S_BUS: "셔틀 승강장", S_WAIT: "대기실", S_PLAT: "승강장", MEAL: "식사", B_SLEEP: "주박", TURN: "승강장", SLEEP: "주박" };
+const SHORT = { B_WAIT: "기지", B_YARD: "출고선", B_BUS: "셔틀 승강장", BUS: "셔틀", CAR: "자기차", S_BUS: "셔틀 승강장", S_WAIT: "대기실", S_PLAT: "승강장", MEAL: "식사", B_SLEEP: "기지 주박", TURN: "승강장", SLEEP: "주박" };
 export const shortName = (sg) => (sg ? SHORT[sg.type] || placeLabel(sg) : "");
 // { cur, alt, fuzzy } — alt 는 경계 너머 다른 곳
 export function stateAt(segs, t) {
