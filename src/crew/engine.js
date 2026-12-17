@@ -98,9 +98,10 @@ function firstBusAfter(site, from, day, t0) {
 function nearestBusTo(site, day, target, deadline) {
   const L = busesFrom(site, "base", day).filter((t) => t + BUS_RIDE <= deadline);
   if (!L.length) return null;
-  let best = L[0];
-  for (const t of L) if (Math.abs(t - target) < Math.abs(best - target)) best = t;
-  return best;
+  // 보통 출근 30분 전에 와 있으니 출근 10분 전 셔틀부터 탈 수 있음 → 그중 가장 이른 것 (다음 것은 "or")
+  const first = L.find((t) => t >= target - 10);
+  if (first != null) return first;
+  return L[L.length - 1];
 }
 
 // ─ 승무다이아 열차 ─
