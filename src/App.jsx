@@ -4862,7 +4862,7 @@ function CompareWeeklyBoard({
           {groupMode === "live" ? "지도" : "그룹"}
         </h1>
         {groupMode === "live" ? (
-          <span className="ui-pill cl-hdr-pill">추정 위치 · GPS 없음</span>
+          <span className="ui-pill cl-hdr-pill">추정 위치 · 시각표(행로표) 기반</span>
         ) : (
           <button className="ui-pill" onClick={() => setPickerOpen(true)}>
             <Users size={15} />
