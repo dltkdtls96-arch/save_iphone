@@ -18,15 +18,13 @@ export default function NameGroups({ names, me, render, style }) {
   const groups = React.useMemo(() => groupBySurname(names, me), [names, me]);
   const hasMe = me && names.includes(me);
   return (
-    <div className="ui-namegrps" style={style}>
-      {hasMe && <div className="ui-namelist">{render(me)}</div>}
+    <div className="ui-namelist" style={style}>
+      {hasMe && render(me)}
       {groups.map(([k, list]) => (
-        <div key={k} className="ui-namegrp">
-          <div className="ui-namegrp-h">
-            {k}씨 <small>{list.length}</small>
-          </div>
-          <div className="ui-namelist">{list.map((n) => render(n))}</div>
-        </div>
+        <React.Fragment key={k}>
+          <span className="ui-namegrp-tag">{k}</span>
+          {list.map((n) => render(n))}
+        </React.Fragment>
       ))}
     </div>
   );
