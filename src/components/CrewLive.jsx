@@ -94,6 +94,17 @@ const until = (m) => {
 const CONF = ["", "추정", "높음", "확실"];
 
 const STEPS = [-10, -5, -1, 1, 3, 5, 10, 30];
+// t 시각에 있는 곳이 이어지는 구간 (같은 곳 연달아는 하나로)
+function spanAt(segs, t) {
+  const i = segs.findIndex((s) => t >= s.s && t < s.e);
+  if (i < 0) return null;
+  const k = placeKey(segs[i]);
+  let a = i,
+    b = i;
+  while (a > 0 && placeKey(segs[a - 1]) === k) a--;
+  while (b < segs.length - 1 && placeKey(segs[b + 1]) === k) b++;
+  return { s: segs[a].s, e: segs[b].e };
+}
 
 export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop }) {
   const [ruleTick, setRuleTick] = React.useState(0);
@@ -302,8 +313,15 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       {tags[p.id] === "space" && <Feather size={11} className="tgi" />}
       <b>{p.dia}</b>
       <span>{p.name}</span>
-      {p.fuzzy && !p.mirror && <em>{p.fuzzy === "to" ? "→" : p.fuzzy === "or" ? "/" : "←"}{shortName(p.alt)}?</em>}
-      {p.mirror && <em>{p.fuzzy === "to" ? "←" : p.fuzzy === "or" ? "/" : "→"}{shortName(p.cur)}?</em>}
+      {p.fuzzy && p.alt && (
+        <em>
+          {p.fuzzy === "to"
+            ? `${shortName(p.cur)} → ${shortName(p.alt)}`
+            : p.fuzzy === "from"
+            ? `${shortName(p.alt)} → ${shortName(p.cur)}`
+            : `${shortName(p.cur)} 또는 ${shortName(p.alt)}`}
+        </em>
+      )}
     </button>
   );
   const Room = ({ title, list, tone }) => (
@@ -312,7 +330,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         <span>{title}</span>
         <small>
           {list.filter((x) => !x.mirror).length || ""}
-          {list.some((x) => x.mirror) ? <i className="cm-plus">+{list.filter((x) => x.mirror).length}?</i> : null}
+          {list.some((x) => x.mirror) ? <i className="cm-plus">+{list.filter((x) => x.mirror).length} 이동 중</i> : null}
         </small>
       </div>
       {list.length > 0 && (
@@ -506,12 +524,18 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         const prev = segs[i - 1],
           next = segs[i + 1];
         const fromTurn = prev?.type === "TURN" && !/승강장/.test(prev.text || "");
-        pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : fromTurn ? `${L.from} ${L.no} 출발` : `${L.from} ${L.no} 승계` });
-        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.type === "TURN" && !/승강장/.test(next.text || "") ? `${L.to} 회차 ${Math.round(next.e - next.s)}분` : `${L.to} 하차` });
+        const contd = prev?.cont || (prev?.type === "DRIVE" && String(prev.leg.no).replace(/\D/g, "") === String(L.no).replace(/\D/g, ""));
+        pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : L.k === "G" ? `${L.no} 입고` : contd ? `${L.from} ${L.no} 이어서` : fromTurn ? `${L.from} ${L.no} 출발` : `${L.from} ${L.no} 승계` });
+        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.cont ? `${L.to} 정차` : next?.type === "TURN" && !/승강장/.test(next.text || "") ? `${L.to} 회차 ${Math.round(next.e - next.s)}분` : `${L.to} 하차` });
         return;
       } else if (s.type === "BUS") pts.push({ t: s.s, label: s.text.includes("기지") ? "셔틀 → 기지" : "셔틀 → 역" });
       else if (s.type === "MEAL") pts.push({ t: s.s, label: "식사" });
       else if (s.type === "B_YARD") pts.push({ t: s.s, label: "출고선" });
+      else if (s.type === "B_SLEEP") {
+        // 야간: 퇴근이 아니라 기지에서 다음날 첫 출고까지 휴게
+        if (s.s >= 1) pts.push({ t: s.s, label: "야간기지입고 · 휴게" });
+        else pts.push({ t: s.e, label: "기상" });
+      }
     });
     const last = segs[segs.length - 1];
     if (last.e < 1440) pts.push({ t: last.e, label: "퇴근" });
@@ -608,7 +632,8 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       const len = ep.e - ep.s;
       const onlyTurn = ep.segs.every((x) => x.type === "TURN" || x.type === "S_PLAT");
       if (onlyTurn || len < 20) return;
-      const label = i === 0 ? "출근" : i === eps.length - 1 ? "퇴근" : ep.segs.some((x) => x.type === "MEAL") ? "중간대기" : "대기";
+      const hasSleep = ep.segs.some((x) => x.type === "B_SLEEP");
+      const label = hasSleep && i === 0 ? "비번기지출고" : hasSleep ? "야간기지입고" : i === 0 ? "출근" : i === eps.length - 1 ? "퇴근" : ep.segs.some((x) => x.type === "MEAL") ? "중간대기" : "대기";
       const places = [];
       for (const x of ep.segs) {
         if (x.type === "TURN" || x.type === "SLEEP") continue;
@@ -742,7 +767,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       const ref = eve ? me.cur.s : me.cur.e;
       return now
         .filter((p) => p.id !== me.id && p.cur?.type === "B_SLEEP" && p.cur.site === me.cur.site && (p.cur.s >= 1) === eve && Math.abs((eve ? p.cur.s : p.cur.e) - ref) <= 25)
-        .map((p) => ({ p, sure: true, stay: Math.abs((eve ? p.cur.s : p.cur.e) - ref) }))
+        .map((p) => ({ p, sure: true, stay: Math.abs((eve ? p.cur.s : p.cur.e) - ref), when: eve ? p.cur.s : p.cur.e }))
         .sort((a, b) => a.stay - b.stay);
     }
     const myKeys = new Set([placeKey(me.cur)]);
@@ -755,7 +780,12 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       const main = k1 === placeKey(me.cur);
       if (!myKeys.has(k1) && !(k2 && myKeys.has(k2))) continue;
       const sure = main && !p.fuzzy && !me.fuzzy;
-      out.push({ p, sure, stay: Math.max(0, Math.min(p.cur.e, me.cur.e) - t) });
+      // 같이 있을 예상 시간 = 두 사람이 그곳에 있는 구간이 겹치는 만큼
+      const a = spanAt(me.segs, t),
+        b = spanAt(p.segs, t);
+      const from = a && b ? Math.max(a.s, b.s) : t,
+        to = a && b ? Math.min(a.e, b.e) : t;
+      out.push({ p, sure, stay: Math.max(0, to - t), from, to });
     }
     const tw = (p) => (tags[p.id] === "close" ? 0 : tags[p.id] === "space" ? 2 : 1);
     return out.sort((a, b) => (b.sure ? 1 : 0) - (a.sure ? 1 : 0) || tw(a.p) - tw(b.p) || b.stay - a.stay);
@@ -922,9 +952,10 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                   <span className="cl-with-none">혼자일 확률이 높아요</span>
                 ) : (
                   <div className="cm-room-b" onClick={(e) => e.stopPropagation()}>
-                    {withMe.slice(0, 12).map(({ p, sure }) => (
-                      <span key={p.id} className={sure ? "" : "maybe"}>
+                    {withMe.slice(0, 12).map(({ p, sure, from, to, when }) => (
+                      <span key={p.id} className={"cl-wm" + (sure ? "" : " maybe")}>
                         <Chip p={p} />
+                        <small className="cl-wm-t">{when != null ? `${me.cur.s >= 1 ? "입고" : "출고"} ${hm(when)}` : to > from ? `${hm(from)}~${hm(to)}` : ""}</small>
                       </span>
                     ))}
                     {withMe.length > 12 && <span className="cl-with-more">+{withMe.length - 12}</span>}

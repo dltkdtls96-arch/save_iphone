@@ -100,11 +100,12 @@ export function actionsOf(segs, crew, me) {
       case "TURN": {
         // 종착역 회차: 출발 신호는 출발 4분 30초 전, 그리고 출발
         const go = segs[i + 1];
-        if (go?.type === "DRIVE" && !/승강장/.test(s.text || "")) {
+        if (go?.type === "DRIVE" && !s.cont && !/승강장/.test(s.text || "")) {
           const slack = go.s - s.s; // 회차 여유 (출발 − 도착)
           const tinfo = { where: s.where, no: go.leg.no, arr: s.s, dep: go.s };
           out.push({ t: go.s - 4.5, imp: 3, turn: tinfo, title: "출발 신호", sub: `${s.where} ${go.leg.no} ${hms(go.s)} 출발 · 회차 ${dur(slack)}` });
-          out.push({ t: go.s, imp: 3, turn: tinfo, title: `${s.where} ${go.leg.no} 출발`, sub: `회차 ${dur(slack)} · → ${go.leg.to} ${hm(go.e)} 도착` });
+          const rs = go.leg.k === "R" ? " (회송 · 입고행)" : "";
+          out.push({ t: go.s, imp: 3, turn: tinfo, title: `${s.where} ${go.leg.no} 출발${rs}`, sub: `회차 ${dur(slack)} · → ${go.leg.to} ${hm(go.e)} 도착` });
         }
         break;
       }
@@ -128,14 +129,21 @@ export function actionsOf(segs, crew, me) {
       case "DRIVE": {
         const L = s.leg;
         if (L.k === "F") out.push({ t: s.s, imp: 3, title: `${L.no} 출고`, sub: `${L.from} → ${L.to}` });
+        else if ((prev?.type === "TURN" && prev.cont) || (prev?.type === "DRIVE" && String(prev.leg.no).replace(/\D/g, "") === String(L.no).replace(/\D/g, "")))
+          // 같은 열차 이어서 (입고 등) — 차받기 아님
+          out.push({ t: s.s, imp: 2, title: `${L.from} ${L.no} ${L.k === "G" ? "입고" : "이어서 출발"}`, sub: `${L.from} → ${L.to} ${hm(s.e)} 도착` });
         else if (!(prev?.type === "TURN" && !/승강장/.test(prev.text || "")))
           // 차받기 · 승계 시각은 항상 표시 (승강장으로 나가는 시각이 지나도 남아 있게)
           {
             const g = giverOf(crew, me, L);
-            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음 · ${L.to} ${hm(s.e)} 도착` : `${L.from} → ${L.to} ${hm(s.e)} 도착` });
+            const where = L.take ? "" : `${L.to} ${hm(s.e)} 도착`;
+            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음${where ? ` · ${where}` : ""}` : L.take ? "" : `${L.from} → ${where}` });
           }
         const nx = segs[i + 1];
-        if (nx?.type === "TURN" && !/승강장/.test(nx.text || "")) {
+        if (nx?.type === "TURN" && nx.cont) {
+          const go = segs[i + 2];
+          out.push({ t: s.e, imp: 2, title: `${L.to} 도착 · ${go?.type === "DRIVE" ? `${go.leg.no} ${go.leg.k === "G" ? "입고" : "이어서"}` : "정차"}`, sub: go?.type === "DRIVE" ? `${hm(go.s)} 출발 → ${go.leg.to}` : "" });
+        } else if (nx?.type === "TURN" && !/승강장/.test(nx.text || "")) {
           const go = segs[i + 2];
           // 회차 여유 = 시발역 출발 − 종착역 도착
           out.push({
@@ -145,6 +153,8 @@ export function actionsOf(segs, crew, me) {
             title: go?.type === "DRIVE" ? `${L.to} 도착 · 회차 ${dur(go.s - s.e)}` : `${L.to} 도착 · 회차`,
             sub: go?.type === "DRIVE" ? `${hms(s.e)} 도착 → ${hms(go.s)} ${go.leg.no} 출발 · 신호 ${hms(go.s - 4.5)}` : "",
           });
+        } else if (nx?.type === "DRIVE" && String(nx.leg.no).replace(/\D/g, "") === String(L.no).replace(/\D/g, "")) {
+          // 같은 열차 바로 이어짐 (출고 → 영업 등): 따로 할 일 없음
         } else if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25))) {
           const k = L.k === "G" ? null : takerOf(crew, me, L);
           out.push({
@@ -160,7 +170,8 @@ export function actionsOf(segs, crew, me) {
     }
   });
   const last = segs[segs.length - 1];
-  if (last) out.push({ t: last.e, imp: 2, title: "퇴근", sub: "" });
+  if (last?.type === "B_SLEEP" && last.s >= 1) out.push({ t: last.s, imp: 2, title: "야간기지입고 · 휴게", sub: "다음날 첫 출고까지 기지에서 휴게" });
+  else if (last) out.push({ t: last.e, imp: 2, title: "퇴근", sub: "" });
   out.sort((a, b) => a.t - b.t);
   // 같은 시각(1분 안) 할 일은 하나로 합치기
   const merged = [];

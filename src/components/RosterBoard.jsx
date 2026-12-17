@@ -38,8 +38,34 @@ function Chip({ e, me, editMode, color, onTap }) {
   );
 }
 
-export default function RosterBoard({ entries, grouped, editMode, myName, highlightMap, onTap, swipe, short }) {
-  const body = grouped ? (
+export default function RosterBoard({ entries, grouped, bySurname, editMode, myName, highlightMap, onTap, swipe, short }) {
+  // 이름순: 성(첫 글자)별로 묶어서 가나다순
+  const surnameGroups = React.useMemo(() => {
+    if (!bySurname) return null;
+    const m = new Map();
+    for (const e of entries) {
+      const k = String(e.shownName || e.name || "").trim().charAt(0) || "?";
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(e);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
+  }, [bySurname, entries]);
+  const body = surnameGroups ? (
+    surnameGroups.map(([k, list]) => (
+      <section key={k}>
+        <h2 className="ui-sec">
+          <i style={{ background: "var(--accent)" }} />
+          {k}씨
+          <span>{list.length}명</span>
+        </h2>
+        <div className="ui-rgrid">
+          {list.map((e) => (
+            <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
+          ))}
+        </div>
+      </section>
+    ))
+  ) : grouped ? (
     GROUPS.map((g) => {
       let list = entries.filter((e) => g.kinds.includes(e.kind));
       if (g.key === "hol") {
