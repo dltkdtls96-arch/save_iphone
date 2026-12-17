@@ -33,7 +33,7 @@ import DutySheet from "./components/DutySheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import CrewLive from "./components/CrewLive";
-import NextUp, { useNextUp } from "./components/NextUp";
+import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
 import { ro } from "./components/ui/josa";
@@ -2784,11 +2784,15 @@ export default function App() {
   })();
 
   const myRowToday = myName ? rowAtDateForNameWithOverride(myName, today) : null;
+  const { parsedByDepot: packsForHome, rowAtDateFor: rowForHome } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
+  const crewToday = useCrewToday({ parsedByDepot: packsForHome, rowAtDateFor: rowForHome, computeInOut, holidaySet, date: today });
   const nextUpData = useNextUp({
     depot: selectedDepot,
     row: myRowToday,
     inOut: myRowToday ? computeInOut(myRowToday, today, holidaySet) : null,
     holidaySet,
+    crew: crewToday,
+    me: `${selectedDepot}::${myName}`,
   });
   return (
     <div className="app-shell">
@@ -4009,38 +4013,10 @@ function FixedTabbarPortal({ children }) {
         mountRef.current
       )
     : null;
-} // CompareWeeklyBoard — commonMap 기반 row + 단일 야간 판정 (worktime)
-// v2: 세로 스와이프 제거, 좌/우 스와이프로 "주 단위" 이동 (월 경계 자동 넘김)
-//     인원이 많으면 내부 영역 자체가 스크롤 가능
-function CompareWeeklyBoard({
-  selectedDepot,
-  setSelectedDepot,
-  selectedDate,
-  setSelectedDate,
-  nameList,
-  myName,
-  holidaySet,
-  monthGridMonday,
-  computeInOut,
-  highlightMap,
-  tablesByDepot,
-  commonMap,
-  anchorDateByDepot,
-  compareSelected,
-  setCompareSelected,
-  slideViewportH,
-  overridesByDepot,
-  setRouteTargetName,
-  setSelectedTab,
-  forceMode,
-}) {
-  const isOverridden = React.useCallback(
-    (name, depot, date) => {
-      const iso = fmt(stripTime(new Date(date)));
-      return overridesByDepot?.[depot]?.[iso]?.[name] != null;
-    },
-    [overridesByDepot]
-  );
+}
+
+// 소속별 교번표 묶음 + (이름, 소속, 날짜) → 그날 row  (그룹·지도·홈 공통)
+function useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot }) {
   const parsedByDepot = React.useMemo(() => {
     const map = {};
     for (const depot of DEPOTS) {
@@ -4146,6 +4122,41 @@ function CompareWeeklyBoard({
     },
     [parsedByDepot, anchorDateByDepot, overridesByDepot]
   );
+  return { parsedByDepot, rowAtDateFor };
+}
+// CompareWeeklyBoard — commonMap 기반 row + 단일 야간 판정 (worktime)
+// v2: 세로 스와이프 제거, 좌/우 스와이프로 "주 단위" 이동 (월 경계 자동 넘김)
+//     인원이 많으면 내부 영역 자체가 스크롤 가능
+function CompareWeeklyBoard({
+  selectedDepot,
+  setSelectedDepot,
+  selectedDate,
+  setSelectedDate,
+  nameList,
+  myName,
+  holidaySet,
+  monthGridMonday,
+  computeInOut,
+  highlightMap,
+  tablesByDepot,
+  commonMap,
+  anchorDateByDepot,
+  compareSelected,
+  setCompareSelected,
+  slideViewportH,
+  overridesByDepot,
+  setRouteTargetName,
+  setSelectedTab,
+  forceMode,
+}) {
+  const isOverridden = React.useCallback(
+    (name, depot, date) => {
+      const iso = fmt(stripTime(new Date(date)));
+      return overridesByDepot?.[depot]?.[iso]?.[name] != null;
+    },
+    [overridesByDepot]
+  );
+  const { parsedByDepot, rowAtDateFor } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
   const groupMode = forceMode === "live" ? "live" : "week";
   const normalized = React.useMemo(() => {
     if (!Array.isArray(compareSelected) || !compareSelected.length)
