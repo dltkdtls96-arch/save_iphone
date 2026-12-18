@@ -35,7 +35,7 @@ import BottomSheet from "./components/ui/BottomSheet";
 import NameGroups from "./components/ui/NameGroups";
 import VPager from "./components/ui/VPager";
 import DayCarousel from "./components/ui/DayCarousel";
-import { springTo, currentTranslate, stopAnim, isAnimating, simState } from "./components/ui/spring";
+import { springTo, currentTranslate, stopAnim, isAnimating, simState, project, springOf, velocityOf } from "./components/ui/spring";
 import FitBox from "./components/ui/FitBox";
 import { useRouteLive } from "./components/RouteLive";
 import CrewLive from "./components/CrewLive";
@@ -2181,7 +2181,7 @@ export default function App() {
     if (monthBusy.current) return;
     monthBusy.current = true;
     const el = gridWrapRef.current;
-    springTo(el, from, dir > 0 ? -calW() : calW(), v, calFmt, { stiffness: 300, damping: 36 });
+    springTo(el, from, dir > 0 ? -calW() : calW(), v, calFmt, springOf(0.36, 1));
     // 움직이는 동안 바로 달을 바꿔 끼우고, 새 가운데 달 기준으로 이어서 움직임 → 끝나기 전에 또 넘길 수 있음
     requestAnimationFrame(() => {
       const s = simState(el);
@@ -2191,7 +2191,7 @@ export default function App() {
       });
       monthBusy.current = false;
       const s2 = simState(el) || s;
-      if (s2) springTo(el, s2.x + (dir > 0 ? calW() : -calW()), 0, s2.v, calFmt, { stiffness: 300, damping: 36, onDone: calRest });
+      if (s2) springTo(el, s2.x + (dir > 0 ? calW() : -calW()), 0, s2.v, calFmt, { ...springOf(0.36, 1), onDone: calRest });
       else calRest();
     });
   }
@@ -2238,16 +2238,12 @@ export default function App() {
     const s = swipeRef.current;
     swipeRef.current = { x: 0, y: 0, lock: null };
     if (s.lock !== "h") return;
-    const h = s.hist || [];
-    const now = performance.now();
-    let i = 0;
-    while (i < h.length - 1 && now - h[i][1] > 80) i++;
-    const v = h.length > 1 && now - h[h.length - 1][1] < 60 ? (h[h.length - 1][0] - h[i][0]) / Math.max(8, h[h.length - 1][1] - h[i][1]) : 0;
+    const v = velocityOf(s.hist);
     const dx = s.dx ?? s.base ?? 0;
-    const proj = dx + v * 160;
-    const dir = proj < -calW() * 0.3 ? 1 : proj > calW() * 0.3 ? -1 : 0;
+    const proj = dx + project(v);
+    const dir = proj < -calW() * 0.5 ? 1 : proj > calW() * 0.5 ? -1 : 0;
     if (dir) slideMonth(dir, dx, v);
-    else springTo(gridWrapRef.current, dx, 0, v, calFmt, { stiffness: 320, damping: 26, onDone: calRest });
+    else springTo(gridWrapRef.current, dx, 0, v, calFmt, { ...springOf(0.34, Math.abs(v) > 0.3 ? 0.82 : 1), onDone: calRest });
   };
 
   const V_SNAP_MS = 300,

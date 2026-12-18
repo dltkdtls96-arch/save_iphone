@@ -1283,3 +1283,10 @@ html body .cm-train .cm-dest.d-하양 { color: #30d158; }
 html body .cm-train .cm-dest.d-입고 { color: var(--text-sub); }
 html:not([data-theme="dark"]) body .cm-train .cm-dest.d-안심 { color: #c76a00; }
 html:not([data-theme="dark"]) body .cm-train .cm-dest.d-하양 { color: #1a8f3c; }
+/* 동작 줄이기·투명도 줄이기 (아이폰 손쉬운 사용 설정) */
+@media (prefers-reduced-transparency: reduce) {
+  .cl-stk1, .cl-stk2 { background: var(--bg) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-seg::before, .ui-rchip, .ui-cell { transition: none !important; }
+}
