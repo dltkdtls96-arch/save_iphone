@@ -37,6 +37,7 @@ import VPager from "./components/ui/VPager";
 import DayCarousel from "./components/ui/DayCarousel";
 import { springTo, currentTranslate, stopAnim, isAnimating, simState } from "./components/ui/spring";
 import FitBox from "./components/ui/FitBox";
+import { useRouteLive } from "./components/RouteLive";
 import CrewLive from "./components/CrewLive";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
@@ -2901,6 +2902,16 @@ export default function App() {
     crew: crewToday,
     me: `${selectedDepot}::${myName}`,
   });
+  // 행로 탭: 보고 있는 사람이 지금 어디 있는지 (오늘일 때만)
+  const routeLive = useRouteLive({
+    depot: selectedDepot,
+    name: routeTarget,
+    row: fmt(selectedDate) === fmt(today) ? routeRow : null,
+    date: today,
+    computeInOut,
+    holidaySet,
+    crew: crewToday,
+  });
   return (
     <div className="app-shell">
       {!isPortrait && <LandscapeOverlay />}
@@ -3385,11 +3396,12 @@ export default function App() {
               const off = k === "off" || k === "hol" || k === "etc";
               const isT = fmt(selectedDate) === fmt(today);
               return (
-                <div className="ui-rcard">
+                <>
+                <div className="ui-rcard rc3">
                   <div className="ui-rtop">
                     <div className="ui-rdate">
                       <button className="ui-ghostbtn" aria-label="이전 날" onClick={goPrevDay}>
-                        <ChevronLeft size={19} />
+                        <ChevronLeft size={18} />
                       </button>
                       <label className={"d" + (isT ? " is-today" : "")}>
                         {krDate(selectedDate)}
@@ -3404,54 +3416,62 @@ export default function App() {
                         />
                       </label>
                       <button className="ui-ghostbtn" aria-label="다음 날" onClick={goNextDay}>
-                        <ChevronRight size={19} />
+                        <ChevronRight size={18} />
                       </button>
                     </div>
-                    <div className="ui-row" style={{ gap: 6 }}>
+                    <div className="ui-row" style={{ gap: 4 }}>
                       {routeTargetPhone ? (
                         <a className="ui-ghostbtn" aria-label={`${routeTarget}에게 전화`} href={`tel:${String(routeTargetPhone).replace(/[^0-9+]/g, "")}`}>
                           <Phone size={16} />
                         </a>
                       ) : null}
-                      <button className="ui-pill" style={{ height: 32, padding: "0 8px 0 11px" }} onClick={() => setWhoSheet("route")}>
+                      <button className="ui-pill" style={{ height: 30, padding: "0 7px 0 10px" }} onClick={() => setWhoSheet("route")}>
                         <span style={{ maxWidth: 86, overflow: "hidden", textOverflow: "ellipsis" }}>{routeTarget || "이름"}</span>
                         <ChevronDown size={14} />
                       </button>
                     </div>
                   </div>
-                  <div className="ui-rinfo">
-                    <div className="ui-row" style={{ gap: 8, minWidth: 0 }}>
-                      <b className={"k-" + k} style={{ fontSize: "calc(24px * var(--ui-fs, 1))", letterSpacing: "-0.5px" }}>
-                        {routeDiaLabel === "-" ? "-" : typeof routeRow?.dia === "number" ? `${routeRow.dia}D` : routeDiaLabel}
-                      </b>
-                      {!off && (
-                        <span className="ui-badge" style={{ background: "var(--card-inner)", color: "var(--text-sub)" }}>
-                          {routeT.isNight ? "야간" : routeT.combo === "평" ? "평일" : routeT.combo === "토" ? "토요일" : "휴일"}
-                        </span>
-                      )}
-                    </div>
+                  <div className="ui-rinfo3">
+                    <b className={"dia k-" + k}>{routeDiaLabel === "-" ? "-" : typeof routeRow?.dia === "number" ? `${routeRow.dia}D` : routeDiaLabel}</b>
+                    {!off && (
+                      <span className="ui-badge" style={{ background: "var(--card-inner)", color: "var(--text-sub)" }}>
+                        {routeT.isNight ? "야간" : routeT.combo === "평" ? "평일" : routeT.combo === "토" ? "토요일" : "휴일"}
+                      </span>
+                    )}
+                    <span style={{ flex: 1 }} />
                     {off ? (
                       <span className="ui-muted" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
                         {offLabel(routeRow, selectedDate, routeTarget)}
                       </span>
                     ) : (
-                      <div className="ui-tt sm">
-                        <div>
-                          <small>출근</small>
-                          <b>{routeIn}</b>
-                        </div>
-                        <div>
-                          <small>퇴근</small>
-                          <b>
-                            {routeOut}
-                            {routeT.isNight && <i>다음날</i>}
-                          </b>
-                        </div>
-                      </div>
+                      <span className="tt">
+                        <small>출근</small>
+                        <b>{routeIn}</b>
+                        <small>퇴근</small>
+                        <b>
+                          {routeOut}
+                          {routeT.isNight && <i>다음날</i>}
+                        </b>
+                      </span>
                     )}
                   </div>
+                  {isT && !off && routeLive && (
+                    <button
+                      type="button"
+                      className="ui-rloc2"
+                      onClick={() => {
+                        window.__crewOpen = routeLive.id;
+                        setSelectedTab("live");
+                      }}
+                    >
+                      <i className={routeLive.driving ? "drv" : ""} />
+                      <b>{routeLive.where}</b>
+                      {routeLive.next && <span>· 다음 {routeLive.next}</span>}
+                      <em>›</em>
+                    </button>
+                  )}
                   {(!isT || (myName && routeTarget !== myName)) && (
-                    <div className="ui-totoday-row">
+                    <div className="ui-totoday-row slim">
                       {myName && routeTarget !== myName && (
                         <button className="ui-totoday me" onClick={() => setRouteTargetName("")}>
                           나로 가기
@@ -3465,13 +3485,14 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                </>
               );
             })()}
             <div id="route-panel0" key={`rp-${routePage}`} className="ui-fade" style={{ marginTop: 8 }}>
               {routePage === 0 && (
                 <FitBox
                   boxRef={swipeRouteP0.ref}
-                  deps={[fmt(selectedDate), routeTarget, myName, fmt(today), routeScale]}
+                  deps={[fmt(selectedDate), routeTarget, myName, fmt(today), routeScale, !!routeLive]}
                   onTouchStart={swipeRouteP0.onStart}
                   onTouchMove={swipeRouteP0.onMove}
                   onTouchEnd={swipeRouteP0.onEnd(goPrevDay, goNextDay)}

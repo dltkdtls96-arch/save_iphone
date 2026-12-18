@@ -1135,3 +1135,151 @@ html body .ui-fit .ui-rchip, html body .ui-fit .ui-rlabel { aspect-ratio: auto !
 .cl-selroute img { max-width: 100%; height: auto; }
 /* 옮겨가는 중 설명은 기본 글꼴로 (고른 글꼴에 없는 글자가 섞여 일부만 진해 보이던 문제) */
 .cm-dot em, .cl-chip em { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif !important; font-weight: 600; letter-spacing: -0.02em; }
+/* 본선 노선도: 칸 = 행선지 화살표(소속 색) + 열차 + 다이아 + 이름 */
+.cm-legend { display: flex; gap: 10px; align-items: center; font-size: calc(10.5px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-sub); margin: 0 2px 8px; flex-wrap: wrap; }
+.cm-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; vertical-align: -1px; }
+.cm-legend i.an { background: var(--accent); }
+.cm-legend i.wol { background: #8a3ffc; }
+.cm-legend .muted { color: var(--text-muted); font-weight: 600; }
+html body .cm-train { height: 26px; border-radius: 13px; padding: 0 8px 0 2px; gap: 4px; max-width: calc(50% - 38px); }
+.cm-train.l { right: calc(50% + 36px); }
+.cm-train.r { left: calc(50% + 36px); }
+.cm-arr { flex: none; font-style: normal; font-size: calc(10.5px * var(--ui-fs, 1)); font-weight: 900; color: #fff; height: 22px; min-width: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; letter-spacing: -0.03em; }
+.cm-train.an .cm-arr { background: var(--accent); }
+.cm-train.wol .cm-arr { background: #8a3ffc; }
+.cm-arr.up { clip-path: polygon(50% 0, 100% 32%, 100% 100%, 0 100%, 0 32%); padding-top: 6px; border-radius: 0 0 10px 10px; }
+.cm-arr.dn { clip-path: polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%); padding-bottom: 6px; border-radius: 10px 10px 0 0; }
+.cm-arr.idle { background: var(--surface-2) !important; color: var(--text-sub); border-radius: 11px; font-size: calc(10px * var(--ui-fs, 1)); }
+.cm-train em { font-size: .92em; }
+.cl-drv-x { display: block; margin-top: 3px; color: var(--accent-orange) !important; font-weight: 800; }
+.cl-xno { font-size: .82em; color: var(--text-muted); font-weight: 700; }
+/* 행로 위 상자 (작게): 날짜·나로·오늘로·이름 / 다이아·출퇴근·지금 위치 */
+.ui-rcard.rc2 { padding: 6px 8px 8px; }
+.ui-rcard.rc2 .ui-rdate .d { font-size: calc(15px * var(--ui-fs, 1)); }
+.ui-rcard.rc2 .ui-ghostbtn { width: 28px; height: 32px; }
+.ui-minibtn { height: 30px; padding: 0 9px; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--text-main); font-weight: 800; font-size: calc(12.5px * var(--ui-fs, 1)); white-space: nowrap; }
+.ui-minibtn:disabled { opacity: .35; }
+.ui-minibtn:not(:disabled):active { transform: scale(.94); }
+.ui-rinfo2 { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 2px 0; border-top: 1px solid var(--border-soft); min-width: 0; }
+.ui-rinfo2 .dia { font-size: calc(18px * var(--ui-fs, 1)); font-weight: 900; letter-spacing: -0.4px; flex: none; }
+.ui-rinfo2 .tm { font-size: calc(13.5px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-sub); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+.ui-rinfo2 .tm i { font-style: normal; font-size: .75em; margin-left: 2px; }
+.ui-rinfo2 .sep { width: 1px; height: 16px; background: var(--text-muted); opacity: .35; flex: none; }
+.ui-rinfo2 .loc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 0; color: var(--text-main); text-align: left; }
+.ui-rinfo2 .loc > i { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ui-rinfo2 .loc > i.drv { background: var(--accent-orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-orange) 25%, transparent); }
+.ui-rinfo2 .loc .w { font-size: calc(13px * var(--ui-fs, 1)); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.ui-rinfo2 .loc .n { font-size: calc(12px * var(--ui-fs, 1)); font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.ui-rinfo2 .loc .go { margin-left: auto; flex: none; font-size: calc(11.5px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-sub); padding-left: 4px; }
+.ui-rinfo2 .ph { flex: none; width: 28px; height: 28px; }
+.cm-swap { flex: none; font-size: calc(9.5px * var(--ui-fs, 1)); font-weight: 900; color: var(--accent-orange); background: color-mix(in srgb, var(--accent-orange) 16%, transparent); border-radius: 6px; padding: 1px 4px; letter-spacing: -0.04em; }
+/* 이름은 절대 안 자름 — 자리 모자라면 열차번호·교대역 표시가 통째로 빠짐 */
+html body .cm-train { flex-wrap: wrap; overflow: hidden; align-content: flex-start; row-gap: 10px; }
+html body .cm-train > * { height: 26px; display: inline-flex; align-items: center; }
+html body .cm-train .cm-arr { height: 22px; margin-top: 2px; }
+html body .cm-train .cm-swap { height: 16px; margin-top: 5px; }
+html body .cm-train span { flex: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+html body .cm-train em { font-size: .85em; opacity: .9; }
+html body .cm-train em { flex: none; }
+.cm-stswap { position: absolute; left: calc(100% + 3px); top: 50%; transform: translateY(-50%); font-style: normal; font-size: calc(9px * var(--ui-fs, 1)); font-weight: 900; color: var(--accent-orange); background: color-mix(in srgb, var(--accent-orange) 18%, var(--card-strong)); border-radius: 6px; padding: 1px 4px; white-space: nowrap; z-index: 1; }
+.cm-st.key span, .cm-st span { overflow: visible; }
+html body .cm-stswap { position: static; transform: none; display: inline; background: none; padding: 0 0 0 2px; font-size: 1em; color: var(--accent-orange); }
+
+/* 행선지 알약: 날씬하게, 가는 쪽 끝은 둥글게 뾰족 */
+html body .cm-train .cm-arr { height: 21px; width: 34px; min-width: 34px; padding: 0; margin-top: 2px; border-radius: 0; font-size: calc(10px * var(--ui-fs, 1)); }
+html body .cm-train .cm-arr.up { clip-path: path("M 7.5 21 L 26.5 21 A 7.5 7.5 0 0 0 34 13.5 L 34 13 C 34 9 30 7.5 26 6.3 L 19.5 1.2 Q 17 0 14.5 1.2 L 8 6.3 C 4 7.5 0 9 0 13 L 0 13.5 A 7.5 7.5 0 0 0 7.5 21 Z"); padding-top: 5px; }
+html body .cm-train .cm-arr.dn { clip-path: path("M 7.5 0 L 26.5 0 A 7.5 7.5 0 0 1 34 7.5 L 34 8 C 34 12 30 13.5 26 14.7 L 19.5 19.8 Q 17 21 14.5 19.8 L 8 14.7 C 4 13.5 0 12 0 8 L 0 7.5 A 7.5 7.5 0 0 1 7.5 0 Z"); padding-bottom: 5px; }
+html body .cm-train .cm-arr.idle { clip-path: none; border-radius: 10px; width: auto; padding: 0 6px; }
+.ui-rinfo2 .loc .w { flex: 0 1 auto; }
+.ui-rinfo2 .loc .n { flex: 0 100 auto; }
+.ui-rinfo2 .loc .go { font-size: calc(15px * var(--ui-fs, 1)); }
+.ui-rinfo2 { gap: 7px; }
+/* 날씬한 알약: 둥근 끝이 뾰족하게 가는 쪽을 가리킴 (소속 색) */
+.cm-bul { flex: none; display: inline-block; width: 9px; height: 20px !important; margin: 3px 0 0 4px; font-style: normal; }
+.cm-train.an .cm-bul { background: var(--accent); }
+.cm-train.wol .cm-bul { background: #8a3ffc; }
+.cm-bul.up { clip-path: path("M 4.5 0 C 6.5 0 9 4.5 9 8.5 L 9 15.5 A 4.5 4.5 0 0 1 0 15.5 L 0 8.5 C 0 4.5 2.5 0 4.5 0 Z"); }
+.cm-bul.dn { clip-path: path("M 4.5 20 C 6.5 20 9 15.5 9 11.5 L 9 4.5 A 4.5 4.5 0 0 0 0 4.5 L 0 11.5 C 0 15.5 2.5 20 4.5 20 Z"); }
+.cm-dest { flex: none; font-weight: 900; font-size: calc(11px * var(--ui-fs, 1)); letter-spacing: -0.03em; }
+.cm-train.an .cm-dest { color: color-mix(in srgb, var(--accent) 85%, var(--text-main)); }
+.cm-train.wol .cm-dest { color: color-mix(in srgb, #8a3ffc 70%, var(--text-main)); }
+html body .cm-train { padding-left: 4px; }
+.cm-bul { width: 10px; height: 22px !important; margin-top: 2px; }
+.cm-bul.up { clip-path: path("M 5 0 C 6.2 0 10 6 10 10.5 L 10 17 A 5 5 0 0 1 0 17 L 0 10.5 C 0 6 3.8 0 5 0 Z"); }
+.cm-bul.dn { clip-path: path("M 5 22 C 6.2 22 10 16 10 11.5 L 10 5 A 5 5 0 0 0 0 5 L 0 11.5 C 0 16 3.8 22 5 22 Z"); }
+/* 행로 위 상자: 지금 위치는 안 자르고, 자리 모자라면 다음 줄로 */
+.ui-rinfo2 { flex-wrap: wrap; row-gap: 4px; }
+.ui-rinfo2 .loc { flex: 1 0 auto; max-width: 100%; }
+.ui-rinfo2 .loc .w, .ui-rinfo2 .loc .n { overflow: visible; text-overflow: clip; flex: none; }
+.ui-rinfo2 .sep { display: none; }
+.ui-rinfo2 .loc { padding-left: 2px; }
+/* 행로 위 상자 (기존 모양 그대로, 높이만 줄임) + 지금 위치 카드 */
+.ui-rcard.rc3 { padding: 4px 10px 8px; }
+.ui-rcard.rc3 .ui-rdate .d { font-size: calc(15.5px * var(--ui-fs, 1)); }
+.ui-rcard.rc3 .ui-ghostbtn { width: 30px; height: 34px; }
+.ui-rinfo3 { display: flex; align-items: center; gap: 7px; margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
+.ui-rinfo3 .dia { font-size: calc(21px * var(--ui-fs, 1)); font-weight: 900; letter-spacing: -0.5px; line-height: 1; }
+.ui-rinfo3 .tt { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.ui-rinfo3 .tt small { font-size: calc(11px * var(--ui-fs, 1)); color: var(--text-sub); font-weight: 700; }
+.ui-rinfo3 .tt b { font-size: calc(17px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.ui-rinfo3 .tt b:last-child { margin-right: 0; }
+.ui-rinfo3 .tt b i { font-style: normal; font-size: .6em; color: var(--text-sub); margin-left: 2px; }
+.ui-totoday-row.slim { margin-top: 8px; }
+.ui-totoday-row.slim .ui-totoday { height: 32px; }
+.ui-rloc { width: 100%; margin-top: 6px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; border-radius: 16px; background: var(--card-strong); box-shadow: var(--card-shadow); text-align: left; color: var(--text-main); }
+.ui-rloc > i { flex: none; width: 10px; height: 10px; border-radius: 5px; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); margin: 0 2px; }
+.ui-rloc > i.drv { background: var(--accent-orange); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-orange) 25%, transparent); }
+.ui-rloc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ui-rloc .tx b { font-size: calc(14.5px * var(--ui-fs, 1)); font-weight: 800; }
+.ui-rloc .tx b small { font-size: .78em; color: var(--text-sub); font-weight: 700; margin-left: 3px; }
+.ui-rloc .tx > span { font-size: calc(12.5px * var(--ui-fs, 1)); font-weight: 700; color: var(--accent); }
+.ui-rloc .go { flex: none; font-size: calc(12px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-sub); }
+/* 본선: 모양 없이 작은 ▲▼ + 행선지 + 열차번호 (이름·번호 안 잘림) */
+html body .cm-train { flex-wrap: nowrap; overflow: visible; max-width: none; padding: 0 8px 0 6px; gap: 4px; height: 24px; border-radius: 12px; box-shadow: inset 3px 0 0 var(--accent); }
+html body .cm-train.wol { box-shadow: inset 3px 0 0 #8a3ffc; }
+html body .cm-train.me { box-shadow: inset 0 0 0 2px var(--accent); }
+html body .cm-train.idle { box-shadow: none; }
+html body .cm-train > * { height: auto; }
+.cm-train.l { right: calc(50% + 27px) !important; }
+.cm-train.r { left: calc(50% + 27px) !important; }
+.cm-dest { display: inline-flex; align-items: center; gap: 1px; font-size: calc(10.5px * var(--ui-fs, 1)); }
+.cm-dir { font-style: normal; font-size: 7.5px; margin-right: 1px; }
+.cm-train.an .cm-dir { color: var(--accent); }
+.cm-train.wol .cm-dir { color: #a66bff; }
+html body .cm-train em { font-size: calc(10px * var(--ui-fs, 1)); color: var(--text-sub); opacity: 1; }
+html body .cm-train b { font-size: calc(11.5px * var(--ui-fs, 1)); }
+html body .cm-train span { font-size: calc(12px * var(--ui-fs, 1)); font-weight: 700; }
+html body .cm-train .cm-arr.idle { height: 18px; margin: 0; padding: 0 5px; font-size: 9.5px; }
+.cm-st span { font-size: calc(10px * var(--ui-fs, 1)) !important; }
+.cm-st span { padding: 0 3px !important; letter-spacing: -0.07em; }
+.cm-train.l { right: calc(50% + 29px) !important; }
+.cm-train.r { left: calc(50% + 29px) !important; }
+html body .cm-train { gap: 3px; padding: 0 7px 0 6px; }
+html body .cm-train em { font-size: calc(9.5px * var(--ui-fs, 1)); letter-spacing: -0.03em; }
+html body .cm-train span.long { font-size: calc(10.5px * var(--ui-fs, 1)); letter-spacing: -0.04em; }
+/* 지도 칸: 밝기 통일 (확실도에 따라 흐리게 하던 것 없앰) — 경계에 걸친 사람만 점선 */
+html body .cm-dot.c1, html body .cm-dot.c2, html body .cm-dot.c3, html body .cl-chip.c1 { opacity: 1; }
+html body .cm-dot span { color: var(--text-main); }
+html body .cm-dot em { color: var(--text-sub); opacity: 1; -webkit-text-fill-color: currentColor; }
+/* 본선 칸 왼쪽 반달(소속 띠) 없앰 — 소속은 화살표 색·칸 바탕색으로 */
+html body .cm-train, html body .cm-train.wol, html body .cm-train.idle { box-shadow: none; }
+html body .cm-train.me { box-shadow: inset 0 0 0 2px var(--accent); }
+html body .cm-train.tr { box-shadow: inset 0 0 0 2px var(--accent-orange); }
+/* 지금 위치: 위 상자 안 한 줄 (장소는 안 자르고, 다음 일정만 줄임) */
+.ui-rloc2 { width: 100%; display: flex; align-items: center; gap: 6px; margin-top: 7px; padding: 6px 8px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--text-main); text-align: left; min-width: 0; }
+.ui-rloc2 > i { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); margin: 0 2px; }
+.ui-rloc2 > i.drv { background: var(--accent-orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-orange) 25%, transparent); }
+.ui-rloc2 b { flex: none; font-size: calc(13px * var(--ui-fs, 1)); font-weight: 800; white-space: nowrap; }
+.ui-rloc2 span { flex: 1; min-width: 0; font-size: calc(12px * var(--ui-fs, 1)); font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-rloc2 em { flex: none; font-style: normal; font-size: calc(15px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-sub); }
+.ui-rloc2 { margin-top: 5px; padding: 3px 7px; border-radius: 8px; }
+.ui-rcard.rc3 { padding-bottom: 6px; }
+.ui-rcard.rc3 .ui-rtop { margin: -2px 0; }
+.ui-rinfo3 { margin-top: 2px; padding-top: 5px; }
+/* 행선지 글자색: 안심행·하양행만 따로 (같은 하선이라 헷갈리지 않게) */
+html body .cm-train .cm-dest { color: var(--text-main); }
+html body .cm-train .cm-dest.d-안심 { color: #ff9f0a; }
+html body .cm-train .cm-dest.d-하양 { color: #30d158; }
+html body .cm-train .cm-dest.d-입고 { color: var(--text-sub); }
+html:not([data-theme="dark"]) body .cm-train .cm-dest.d-안심 { color: #c76a00; }
+html:not([data-theme="dark"]) body .cm-train .cm-dest.d-하양 { color: #1a8f3c; }
