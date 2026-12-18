@@ -19,6 +19,8 @@ export function springTo(el, from, to, v0, fmt, opts = {}) {
   let v = (v0 || 0) * 1000; // px/s
   const dt = 1 / 120;
   const frames = [fmt(from)];
+  const xs = [from],
+    vs = [(v0 || 0)];
   let t = 0;
   // 최대 1.2초
   for (let i = 0; i < 144 * 2; i++) {
@@ -26,6 +28,8 @@ export function springTo(el, from, to, v0, fmt, opts = {}) {
     v += a * dt;
     x += v * dt;
     t += dt;
+    xs.push(to + x);
+    vs.push(v / 1000);
     if (i % 2 === 1) frames.push(fmt(to + x));
     if (Math.abs(x) < 0.4 && Math.abs(v) < 8) break;
   }
@@ -43,6 +47,7 @@ export function springTo(el, from, to, v0, fmt, opts = {}) {
     { duration: dur, easing: "linear" }
   );
   el.__anim = an;
+  el.__sim = { xs, vs, t0: performance.now(), dtms: dt * 1000, to };
   an.onfinish = () => {
     if (el.__anim === an) el.__anim = null;
     an.cancel();
@@ -69,3 +74,11 @@ export function stopAnim(el) {
   }
 }
 export const isAnimating = (el) => !!el?.__anim;
+
+// 지금 움직이는 중인 위치·속도 (스프링 계산값) — 움직이는 도중 판을 바꿔 끼울 때 이어서 움직이려고
+export function simState(el) {
+  const s = el?.__anim && el.__sim;
+  if (!s) return null;
+  const i = Math.min(s.xs.length - 1, Math.max(0, Math.floor((performance.now() - s.t0) / s.dtms)));
+  return { x: s.xs[i], v: s.vs[i] };
+}
