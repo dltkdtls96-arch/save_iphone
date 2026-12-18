@@ -1290,3 +1290,6 @@ html:not([data-theme="dark"]) body .cm-train .cm-dest.d-하양 { color: #1a8f3c;
 @media (prefers-reduced-motion: reduce) {
   .ui-seg::before, .ui-rchip, .ui-cell { transition: none !important; }
 }
+/* 특정 사람 강조: 칸 채우기 대신 강조색 테두리 + 옅은 바탕 (다이아 글자색은 그대로) */
+html body .ui-rchip.hl.hl.hl { box-shadow: inset 0 0 0 2.5px var(--hl) !important; background: color-mix(in srgb, var(--hl) 18%, var(--cell-bg)) !important; }
+html body .ui-rchip.hl.hl.hl.me { box-shadow: inset 0 0 0 2.5px var(--hl), 0 0 0 2px var(--accent) !important; }

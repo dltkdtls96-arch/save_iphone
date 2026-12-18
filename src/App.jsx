@@ -4072,12 +4072,11 @@ function RosterGrid({
               (typeof row.dia === "number" ? String(row.dia) : String(row.dia));
         const color = highlightMap?.[name];
         const isHighlighted = !!color;
+        // 강조: 칸을 채우지 않고 테두리 + 옅은 바탕 (다이아 색은 그대로)
         const style = isHighlighted
           ? {
-              backgroundColor: color,
-              color: "#ffffff",
-              WebkitTextFillColor: "#ffffff",
-              "--tw-text-opacity": "1",
+              boxShadow: `inset 0 0 0 2.5px ${color}`,
+              backgroundColor: `color-mix(in srgb, ${color} 18%, var(--cell-bg))`,
             }
           : {};
         const isSelected = selectedName === name;
