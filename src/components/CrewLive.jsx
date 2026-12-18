@@ -189,6 +189,14 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   const [open, setOpen] = React.useState(null);
   // 사람 눌렀을 때: 시간표(기본) / 행로표
   const [selView, setSelView] = React.useState("tl");
+  // 행로 탭에서 "지도 ›" 눌러 왔으면 그 사람 바로 열기
+  React.useEffect(() => {
+    const id = window.__crewOpen;
+    if (id) {
+      window.__crewOpen = null;
+      setTimeout(() => setOpen(id), 150);
+    }
+  }, []);
   React.useEffect(() => setSelView("tl"), [open]);
   const [q, setQ] = React.useState("");
   const [staff, setStaffState] = React.useState(loadStaff);
@@ -786,6 +794,75 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     return { L, ref, ahead, behind, isNow: me.cur?.type === "DRIVE" };
   }, [me?.id, me?.cur, byTrain, Math.floor(t)]);
 
+  // 가까운 동료·적당한 거리·추적한 사람과 본선에서 마주 지나가는(교행) 곳 예상 — 오늘 전체
+  const crossings = React.useMemo(() => {
+    if (!me) return [];
+    const targets = people.filter((p) => p.id !== me.id && (tags[p.id] || track.includes(p.id)));
+    if (!targets.length) return [];
+    const ST = stationsOf(line);
+    const nm = (i) => String(ST[i] || "").replace(/1$/, "");
+    const ok = (s) => s.type === "DRIVE" && !s.leg.take && dirOf(s.leg);
+    const mine = me.segs.filter(ok);
+    const out = [];
+    for (const p of targets) {
+      for (const s of p.segs) {
+        if (!ok(s)) continue;
+        for (const m of mine) {
+          const a = Math.max(m.leg.dep, s.leg.dep),
+            b = Math.min(m.leg.arr, s.leg.arr);
+          if (b - a < 0.5) continue;
+          let prev = null,
+            hit = null;
+          for (let x = a; x <= b + 1e-6; x += 0.25) {
+            const A = trainPos(m.leg, x),
+              B = trainPos(s.leg, x);
+            if (!A || !B || A.base || B.base || A.dir === B.dir) {
+              prev = null;
+              continue;
+            }
+            const d = A.pos - B.pos;
+            if (Math.abs(d) < 0.04) hit = { at: x, pos: A.pos };
+            else if (prev && Math.sign(d) !== Math.sign(prev.d)) {
+              const f = prev.d / (prev.d - d);
+              hit = { at: prev.x + (x - prev.x) * f, pos: prev.pa + (A.pos - prev.pa) * f };
+            }
+            if (hit) break;
+            prev = { x, d, pa: A.pos };
+          }
+          if (!hit) continue;
+          const r = Math.round(hit.pos);
+          const where = Math.abs(hit.pos - r) < 0.2 ? nm(r).replace(/역$/, "") + "역" : `${nm(Math.floor(hit.pos))}~${nm(Math.ceil(hit.pos))} 사이`;
+          out.push({ at: hit.at, where, p, kind: tags[p.id] || "track", mine: m.leg, theirs: s.leg });
+        }
+      }
+    }
+    return out.sort((x, y) => x.at - y.at);
+  }, [me?.id, people, tags, track, line]);
+  const nextCross = crossings.filter((c) => c.at >= t - 1);
+  const crossCard = nextCross.length > 0 && (
+    <div className="cl-card">
+      <div className="cl-card-h">
+        <ArrowLeftRight size={15} /> 교행 예상 <small>표시한 사람과 본선에서 마주 지나갈 때</small>
+      </div>
+      {nextCross.slice(0, 6).map((c, i) => (
+        <button key={i} type="button" className="cl-inc" onClick={() => setOpen(c.p.id)}>
+          <span className="eta">
+            <b>{hm(c.at)}</b>
+            <small>{c.at - t > 0 ? until(c.at - t) : "지금"}</small>
+          </span>
+          <span className="mid">
+            {c.where}
+            <br />
+            <small className="cl-xno">
+              내 {c.mine.no} ↔ {c.theirs.no}
+            </small>
+          </span>
+          <Chip p={byId.get(c.p.id)} />
+        </button>
+      ))}
+    </div>
+  );
+
   const EpisodeCard = ({ ep }) => {
     const [more, setMore] = React.useState(false);
     const nowIn = t >= ep.s && t < ep.e;
@@ -1092,6 +1169,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               // 내린 뒤 셔틀(또는 자기차·도보)
               const ride = rideAfter(segs, i, L.arr);
               if (ride && !(nx?.type === "TURN")) sub += ` · ${ride}`;
+              const xc = crossings.find((c) => c.mine === L && c.at >= t - 0.5);
               return (
                 <div className="cl-drv">
                   <div className="cl-drv-m">
@@ -1099,6 +1177,11 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                     <b>{arrIn}</b>
                   </div>
                   <small>{sub}</small>
+                  {xc && (
+                    <small className="cl-drv-x">
+                      {hm(xc.at)} {xc.where} 교행 · {xc.p.dia} {xc.p.name}
+                    </small>
+                  )}
                 </div>
               );
             })()}
@@ -1183,6 +1266,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         <>
           {!together && <div className="cl-card"><div className="cl-empty">"나"를 정하면 오늘 함께하는 사람이 나와요</div></div>}
           {neighborsCard}
+          {crossCard}
           {together && (
             <>
               {["close", "space"].map((kind) => {
@@ -1293,6 +1377,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       ) : tab === "line" ? (
         <>
           {neighborsCard}
+          {crossCard}
           <div className="cl-card">
             <div className="cl-card-h">
               <TrainFront size={15} /> 본선 운전 중 <small>{driving.length}명</small>
@@ -1329,7 +1414,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               {lineDetail ? "노선도 접기" : "노선도로 어느 역인지 자세히 보기"}
             </button>
           </div>
-          {lineDetail && <LineMap now={now} t={t} onOpen={setOpen} myId={me?.id} track={track} stations={stationsOf(line)} firstDepot={LIVE_DEPOTS[0]} />}
+          {lineDetail && <LineMap now={now} t={t} onOpen={setOpen} myId={me?.id} track={track} stations={stationsOf(line)} firstDepot={LIVE_DEPOTS[0]} secondDepot={LIVE_DEPOTS[1]} />}
         </>
       ) : (
         <Site site={tab} />
