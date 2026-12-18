@@ -1121,3 +1121,11 @@ html body .ui-fit .ui-rchip, html body .ui-fit .ui-rlabel { aspect-ratio: auto !
 .ui-rchip { -webkit-tap-highlight-color: transparent; }
 .ui-cal-area { touch-action: pan-y; }
 .ui-vpage.two { padding-bottom: 8px !important; }
+/* 달·날짜 넘길 때 칸이 바뀌는 색이 서서히 변하며 깜빡이지 않게 — 눌림 효과(크기)만 움직임 */
+.ui-cal-area .ui-cell, .ui-daycar .ui-rchip { transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease !important; }
+.ui-cal-area .ui-cell .dia, .ui-cal-area .ui-cell .t, .ui-cal-area .ui-cell .d { transition: none !important; }
+/* 지도: 이름은 안 자르고, 옮겨가는 중 설명만 줄임 */
+.cm-dot b, .cm-dot span { flex: none; white-space: nowrap; }
+.cm-dot span { overflow: visible; text-overflow: clip; }
+.cm-dot em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-site + .cl-card, .cm-site ~ .cl-card { margin-top: 12px; }
