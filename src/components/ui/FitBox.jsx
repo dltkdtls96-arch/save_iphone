@@ -20,7 +20,13 @@ export default function FitBox({ ratio = 1.414, pad = 16, deps = [], children, c
     };
     run();
     window.addEventListener("resize", run);
-    return () => window.removeEventListener("resize", run);
+    window.addEventListener("ui-refit", run);
+    const t1 = setTimeout(run, 500);
+    return () => {
+      clearTimeout(t1);
+      window.removeEventListener("resize", run);
+      window.removeEventListener("ui-refit", run);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return (
