@@ -3174,8 +3174,8 @@ export default function App() {
                               {d.getDate()}
                             </span>
                             <span className={"dia k-" + k}>{lab}</span>
-                            {work && showIn && <span className="t">{t.in}</span>}
-                            {work && showOut && <span className="t t2">{t.out}</span>}
+                            {showIn && <span className={"t" + (work ? "" : " ph")}>{work ? t.in : "\u00a0"}</span>}
+                            {showOut && <span className={"t t2" + (work ? "" : " ph")}>{work ? t.out : "\u00a0"}</span>}
                           </button>
                         );
                       })}

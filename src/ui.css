@@ -1345,3 +1345,4 @@ html[data-theme="dark"] .sh-seg button.on { background: color-mix(in srgb, var(-
 .sh-auto { position: absolute; top: -6px; right: -2px; font-style: normal; font-size: 10.5px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: #30d158; color: #fff; }
 .sh-autonote { margin: 8px 2px 0; font-size: 12.5px; color: var(--text-sub); }
 .sh-nx.early b { color: var(--text-sub); }
+.ui-cell .t.ph { visibility: hidden; }
