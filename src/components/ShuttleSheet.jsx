@@ -17,7 +17,27 @@ const hm = (x) => `${String(Math.floor(x / 60) % 24).padStart(2, "0")}:${String(
 const left = (m) => (m < 1 ? "곧 출발" : m < 60 ? `${m}분 남음` : `${Math.floor(m / 60)}시간 ${m % 60}분 남음`);
 const DAY = { 평: "평일", 토: "토요일", 휴: "공휴일" };
 
-export default function ShuttleSheet({ open, onClose, depot, dayTypeOf }) {
+// 내 근무 흐름(segs)으로 지금·곧 탈 셔틀 자리 짐작
+const ST_OF = { 안심: "안심역", 월배: "대곡역" };
+const BA_OF = { 안심: "안심기지", 월배: "월배기지" };
+export function guessPlace(segs, t) {
+  if (!segs?.length) return null;
+  for (const s of segs) {
+    if (s.e < t - 1 || s.s > t + 120 || !ST_OF[s.site]) continue;
+    const at = s.type === "BUS" ? s.s : s.e;
+    if (s.type === "S_BUS" || (s.type === "S_WAIT" && s.orType === "S_BUS")) return { k: ST_OF[s.site], at };
+    if (s.type === "B_BUS") return { k: BA_OF[s.site], at };
+    if (s.type === "BUS") return { k: /기지/.test(s.text) ? ST_OF[s.site] : BA_OF[s.site], at };
+  }
+  const cur = segs.find((s) => t >= s.s && t < s.e);
+  if (cur && ST_OF[cur.site]) {
+    if (/^B_/.test(cur.type)) return { k: BA_OF[cur.site] };
+    if (/^S_/.test(cur.type)) return { k: ST_OF[cur.site] };
+  }
+  return null;
+}
+
+export default function ShuttleSheet({ open, onClose, depot, dayTypeOf, segs }) {
   const [place, setPlace] = useState(() => {
     try {
       const v = localStorage.getItem(LS);
@@ -47,7 +67,19 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf }) {
     const id = setInterval(() => setNow(new Date()), 15000);
     return () => clearInterval(id);
   }, [open]);
+  const [auto, setAuto] = useState(null);
+  // 열 때마다 근무 흐름으로 자동 선택 (못 짐작하면 마지막 고른 곳)
+  useEffect(() => {
+    if (!open) return;
+    const d = new Date();
+    const g = guessPlace(segs, d.getHours() * 60 + d.getMinutes());
+    if (g) {
+      setPlace(g.k);
+      setAuto(g);
+    } else setAuto(null);
+  }, [open]);
   const pick = (k) => {
+    setAuto(null);
     setPlace(k);
     try {
       localStorage.setItem(LS, k);
@@ -60,7 +92,9 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf }) {
   const t = now.getHours() * 60 + now.getMinutes();
   const list = useMemo(() => busList(p.site, p.from, day), [p.site, p.from, day]);
   const next = list.filter((x) => x >= t);
-  const first = next[0];
+  // 자동으로 고른 내 셔틀이 시간표에 있으면 그걸 크게
+  const mine = auto && auto.at != null && auto.k === place && auto.at >= t && list.includes(Math.round(auto.at)) ? Math.round(auto.at) : null;
+  const first = mine ?? next[0];
   // 다 끊겼으면 내일 첫차
   const tmr = useMemo(() => {
     if (first != null) return null;
@@ -103,9 +137,15 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf }) {
           {PLACES.map((x) => (
             <button key={x.k} type="button" className={"sh-place" + (x.k === place ? " on" : "")} onClick={() => pick(x.k)}>
               {x.k}
+              {auto && x.k === place && <em className="sh-auto">자동</em>}
             </button>
           ))}
         </div>
+        {auto && (
+          <div className="sh-autonote">
+            내 근무 기준 자동 선택 · 틀리면 눌러서 바꾸기
+          </div>
+        )}
 
         <div className="sh-seg">
           <button type="button" className={view === "list" ? "on" : ""} onClick={() => pickView("list")}>
@@ -134,7 +174,7 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf }) {
         {first != null ? (
           <div className="sh-big">
             <div className="l">
-              <div className="lab">가장 빠른 셔틀</div>
+              <div className="lab">{mine != null ? "내 근무로 탈 셔틀" : "가장 빠른 셔틀"}</div>
               <div className="tm">{hm(first)}</div>
               <div className="ar">{p.to} 도착 약 {hm(first + BUS_RIDE)}</div>
             </div>
@@ -153,13 +193,13 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf }) {
           </div>
         )}
 
-        {next.length > 1 && (
+        {next.filter((x) => x !== first).length > 0 && (
           <div className="sh-next">
-            {next.slice(1, 4).map((x) => (
-              <div key={x} className="sh-nx">
+            {next.filter((x) => x !== first).slice(0, 3).map((x) => (
+              <div key={x} className={"sh-nx" + (x < first ? " early" : "")}>
                 <b>{hm(x)}</b>
                 <span>
-                  {x - t < 60 ? `${x - t}분` : `${Math.floor((x - t) / 60)}시간 ${(x - t) % 60}분`} 뒤{x === list[list.length - 1] ? <em className="sh-lastb"> · 막차</em> : null}
+                  {x - t < 1 ? "지금" : x - t < 60 ? `${x - t}분 뒤` : `${Math.floor((x - t) / 60)}시간 ${(x - t) % 60}분 뒤`}{x < first ? " · 더 이름" : ""}{x === list[list.length - 1] ? <em className="sh-lastb"> · 막차</em> : null}
                 </span>
               </div>
             ))}

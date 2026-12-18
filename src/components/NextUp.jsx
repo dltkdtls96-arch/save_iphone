@@ -259,7 +259,7 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
   if (t < start || t > end) return null;
   const acts = [...actionsOf(segs, crew, me), ...(morning.length ? actionsOf(morning, crew, me) : [])].filter((a) => a.t > t - 0.5).sort((a, b) => a.t - b.t);
   if (!acts.length) return null;
-  return { t, acts };
+  return { t, acts, segs: morning.length ? [...segs, ...morning] : segs };
 }
 
 // 홈 "오늘" 카드 자리에 들어가는 다음 할 일 카드
