@@ -114,7 +114,7 @@ function spanAt(segs, t) {
   return { s: segs[a].s, e: segs[b].e };
 }
 
-export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop, phoneOf }) {
+export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, date, rulesVer: rulesVerProp = 0, extraTop, phoneOf, routeView }) {
   const line = lineOfDepot(selectedDepot);
   const LIVE_DEPOTS = LINE_SITES[line];
   const [ruleTick, setRuleTick] = React.useState(0);
@@ -187,6 +187,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     } catch {}
   }, [track]);
   const [open, setOpen] = React.useState(null);
+  // 사람 눌렀을 때: 시간표(기본) / 행로표
+  const [selView, setSelView] = React.useState("tl");
+  React.useEffect(() => setSelView("tl"), [open]);
   const [q, setQ] = React.useState("");
   const [staff, setStaffState] = React.useState(loadStaff);
   const [staffOpen, setStaffOpen] = React.useState(false);
@@ -1508,11 +1511,26 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                   {hm(selHand.taker.at)} {selHand.taker.where} 승계 → {selHand.taker.p.dia} {selHand.taker.p.name}
                 </div>
               )}
+              {routeView && (
+                <div className="ui-seg cl-selview" role="tablist" style={{ "--i": selView === "route" ? 1 : 0, "--n": 2 }}>
+                  <button type="button" role="tab" aria-selected={selView !== "route"} onClick={() => setSelView("tl")}>
+                    시간표
+                  </button>
+                  <button type="button" role="tab" aria-selected={selView === "route"} onClick={() => setSelView("route")}>
+                    행로표
+                  </button>
+                </div>
+              )}
             </div>
           )
         }
       >
-        {sel && (
+        {sel && selView === "route" && routeView && (
+          <div className="cl-selroute">
+            {routeView(sel.name, sel.depot, today) || <div className="cl-empty">이 날은 행로표가 없어요</div>}
+          </div>
+        )}
+        {sel && (selView !== "route" || !routeView) && (
           <div className="cl-tl">
             {sel.segs.length === 0 && <div className="cl-empty">오늘 근무가 없어요</div>}
             {sel.segs.map((s, i) => {
