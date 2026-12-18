@@ -3718,7 +3718,7 @@ export default function App() {
         </FixedTabbarPortal>
       </div>
 
-      <ShuttleSheet open={shuttleOpen} onClose={() => setShuttleOpen(false)} depot={selectedDepot} dayTypeOf={(d) => getDayType(d, holidaySet)} />
+      <ShuttleSheet open={shuttleOpen} onClose={() => setShuttleOpen(false)} depot={selectedDepot} dayTypeOf={(d) => getDayType(d, holidaySet)} segs={nextUpData?.segs} />
 
       <BottomSheet
         open={tabEdit}
