@@ -4360,6 +4360,27 @@ function CompareWeeklyBoard({
     [overridesByDepot]
   );
   const { parsedByDepot, rowAtDateFor } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
+  // 지도에서 사람 눌렀을 때 그 사람 행로표 (화면 이동 없이 그 자리에서)
+  const routeView = React.useCallback(
+    (name, depot, date) => {
+      const common = commonMap?.[DEPOT_TO_ZIP_KEY[depot] || depot];
+      const row = rowAtDateFor(name, depot, date);
+      const code = tsvDiaToRouteCode(row?.dia);
+      if (!common || !code) return null;
+      return (
+        <RouteImageView
+          paths={common.paths || {}}
+          common={common}
+          depot={depot}
+          code={code}
+          dateStr={fmt(stripTime(new Date(date)))}
+          holidaySet={holidaySet}
+          busImageSrc={defaultBusMap[depot]}
+        />
+      );
+    },
+    [commonMap, rowAtDateFor, holidaySet]
+  );
   const groupMode = forceMode === "live" ? "live" : "week";
   const normalized = React.useMemo(() => {
     if (!Array.isArray(compareSelected) || !compareSelected.length)
@@ -5015,7 +5036,7 @@ function CompareWeeklyBoard({
         )}
       </div>
       {groupMode === "live" ? (
-        <CrewLive {...{ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, phoneOf }} />
+        <CrewLive {...{ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet, phoneOf, routeView }} />
       ) : (
       <>
       <div className="ui-chiprow" data-no-gesture>

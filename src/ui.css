@@ -1129,3 +1129,9 @@ html body .ui-fit .ui-rchip, html body .ui-fit .ui-rlabel { aspect-ratio: auto !
 .cm-dot span { overflow: visible; text-overflow: clip; }
 .cm-dot em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-site + .cl-card, .cm-site ~ .cl-card { margin-top: 12px; }
+/* 지도 사람 창: 시간표 / 행로표 */
+.cl-selview { margin-top: 10px; }
+.cl-selroute { padding: 4px 2px 24px; }
+.cl-selroute img { max-width: 100%; height: auto; }
+/* 옮겨가는 중 설명은 기본 글꼴로 (고른 글꼴에 없는 글자가 섞여 일부만 진해 보이던 문제) */
+.cm-dot em, .cl-chip em { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif !important; font-weight: 600; letter-spacing: -0.02em; }
