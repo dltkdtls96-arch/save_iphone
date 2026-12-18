@@ -26,11 +26,11 @@ function Chip({ e, me, editMode, color, onTap }) {
     "ui-rchip" +
     (me ? " me" : "") +
     (editMode && !me ? " edit" : "") +
-    (color ? (isLight(color) ? " colored lite" : " colored") : "");
+    (color ? " hl" : "");
   return (
     <button
       className={cls}
-      style={color ? { background: color } : undefined}
+      style={color ? { "--hl": color } : undefined}
       onClick={(ev) => onTap?.(e, ev)}
       aria-label={`${e.shownName} ${e.label}`}
     >
