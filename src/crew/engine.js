@@ -31,6 +31,7 @@ export const RULES = {
   wakeBefore: 75, // 주박 후 첫 열차 몇 분 전 기상 (입력은 60분 전까지)
   offSure: 10, // 내린 뒤 셔틀까지 이만큼 남으면 대기실 들렀다 감
   offDirect: 5, // 이보다 빠듯하면 바로 셔틀로 (그 사이는 반반)
+  busMin: 1, // 내리고 최소 이만큼 뒤 셔틀부터 탈 수 있음 (08:29 내려 08:30 셔틀 OK)
   // 자기차로 기지↔역 다니는 다이아 (쉼표로) — 출근 때 차 몰고 역으로, 일 끝나고 그 차로 기지로
   carSure: "안27", // 거의 자기차
   carMaybe: "안26, 안37", // 셔틀일 수도, 자기차일 수도
@@ -440,7 +441,7 @@ function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 · 퇴근
   }
   if (!toBase && !isBase(loc) && siteOfStation(loc)) {
     // 주간 퇴근: 자기차로 나왔거나 셔틀이 끊겼으면 → 역 대기실에서 운용에 전화하고 바로 퇴근
-    const b = firstBusAfter(site, "st", day, t + 3);
+    const b = firstBusAfter(site, "st", day, t + RULES.busMin);
     if (car === "sure" || b == null || b - t > 45) {
       seg(out, t, t + 10, site, "S_WAIT", "대기실 · 운용에 전화 → 바로 퇴근 (자기차)", 2);
       return t + 10;
@@ -460,7 +461,7 @@ function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 · 퇴근
   }
   if (siteOfStation(loc)) {
     // 내린 뒤 셔틀: 여유 있으면 대기실에서 종무 입력 후, 빠듯하면(3~10분) 바로 셔틀로
-    const bus = firstBusAfter(site, "st", day, t + 3);
+    const bus = firstBusAfter(site, "st", day, t + RULES.busMin);
     if (bus == null || bus - t > 45) {
       seg(out, t, t + 10, site, "S_WAIT", "대기실 · 종무 입력", 2);
       const s2 = t + 10;
@@ -560,7 +561,7 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     // 퇴근 때 셔틀이 끊기는 주간 다이아는 대부분 출근 때부터 자기차로 역에 나감
     const lastL = legs[legs.length - 1];
     if (!night && !car && lastL && !isBase(lastL.to) && siteOfStation(lastL.to) && !WALK_SITES.has(siteOfStation(lastL.to))) {
-      const b = firstBusAfter(siteOfStation(lastL.to), "st", day, lastL.arr + 3);
+      const b = firstBusAfter(siteOfStation(lastL.to), "st", day, lastL.arr + RULES.busMin);
       if (b == null || b - lastL.arr > 45) car = "sure";
     }
   }
