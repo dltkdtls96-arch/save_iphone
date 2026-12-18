@@ -1,7 +1,8 @@
-// 날짜 넘기기 (쇼츠·사진첩처럼): 손가락을 따라 지금 날이 밀리면서 옆에서 전날/다음날이 같이 들어옴
+// 날짜 넘기기 (사진첩처럼): 손가락을 1:1로 따라가고, 놓으면 속도를 이어받아 스프링으로 멈춤
 import React from "react";
+import { springTo, currentTranslate, stopAnim, isAnimating } from "./spring";
 
-const DUR = 260;
+const FIT_VARS = ["--cols", "--ch", "--gap", "--fc", "--fn", "--fl", "--fs2"];
 export default function DayCarousel({ dayKey, prev, cur, next, onPrev, onNext }) {
   const ref = React.useRef(null);
   const track = React.useRef(null);
@@ -9,40 +10,59 @@ export default function DayCarousel({ dayKey, prev, cur, next, onPrev, onNext })
   const busy = React.useRef(false);
   const cb = React.useRef({ onPrev, onNext });
   cb.current = { onPrev, onNext };
-  const setX = (px, anim) => {
+  const wRef = React.useRef(0);
+  const W = () => wRef.current || (wRef.current = ref.current?.offsetWidth || window.innerWidth);
+  const fmt = (x) => `translate3d(${(x - W()).toFixed(2)}px,0,0)`;
+  const setX = (x) => {
     const t = track.current;
     if (!t) return;
-    t.style.transition = anim ? `transform ${DUR}ms cubic-bezier(0.22, 1, 0.36, 1)` : "none";
-    t.style.transform = `translate3d(calc(-100% / 3 + ${px}px), 0, 0)`;
+    stopAnim(t);
+    t.style.transition = "none";
+    t.style.transform = fmt(x);
   };
-  // 옆 판은 가운데 판과 똑같은 칸 크기로 (전체 교번 자동 맞춤 값 복사)
+  // 옆 판은 가운데 판과 똑같은 칸 크기·높이로 (높이가 달라 영역이 늘어나지 않게)
   const syncSides = () => {
     const t = track.current;
     if (!t) return;
-    const src = t.children[1]?.querySelector(".ui-fit");
+    const pg = t.children[1];
+    const src = pg?.querySelector(".ui-fit");
     if (!src) return;
+    const h = pg.offsetHeight;
     for (const i of [0, 2]) {
-      const dst = t.children[i]?.querySelector(".ui-fit");
+      const side = t.children[i];
+      if (!side) continue;
+      side.style.height = h + "px";
+      const dst = side.querySelector(".ui-fit");
       if (!dst) continue;
-      for (const k of ["--cols", "--ch", "--gap", "--fc", "--fn", "--fl", "--fs2"]) dst.style.setProperty(k, src.style.getPropertyValue(k));
+      for (const k of FIT_VARS) dst.style.setProperty(k, src.style.getPropertyValue(k));
     }
   };
   React.useLayoutEffect(() => {
     syncSides();
   });
-  // 날짜가 바뀌면(= 옆 판이 가운데로 옴) 즉시 가운데로 되돌림 — 그려지기 전에
+  // 날짜가 바뀌면(= 옆 판이 가운데로 옴) 그리기 전에 가운데로
   React.useLayoutEffect(() => {
-    setX(0, false);
+    setX(0);
     busy.current = false;
   }, [dayKey]);
   React.useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const onResize = () => {
+      wRef.current = 0;
+      if (!busy.current) setX(0);
+    };
+    window.addEventListener("resize", onResize);
     const start = (e) => {
       if (busy.current || e.touches.length !== 1 || e.target.closest("[data-no-gesture],input,textarea,select")) return (st.current = null);
       const t = e.touches[0];
-      st.current = { x: t.clientX, y: t.clientY, lock: null, lx: t.clientX, lt: performance.now(), vx: 0 };
-      syncSides();
+      // 되돌아가는 중에 다시 잡으면 그 자리에서 이어서
+      wRef.current = 0;
+      const x0 = isAnimating(track.current) ? currentTranslate(track.current, "x") + W() : 0;
+      const moving = Math.abs(x0) > 1;
+      if (moving) setX(x0);
+      st.current = { x: t.clientX, y: t.clientY, lock: moving ? "h" : null, base: moving ? x0 : 0, hist: [[t.clientX, performance.now()]] };
+      if (moving) el.classList.add("drag");
     };
     const move = (e) => {
       const s = st.current;
@@ -51,45 +71,65 @@ export default function DayCarousel({ dayKey, prev, cur, next, onPrev, onNext })
       const dx = t.clientX - s.x,
         dy = t.clientY - s.y;
       if (!s.lock) {
-        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) s.lock = "h";
-        else if (Math.abs(dy) > 10) return (st.current = null);
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+          s.lock = "h";
+          s.x = t.clientX - (dx > 0 ? 0.01 : -0.01); // 잡힌 순간부터 1:1
+          el.classList.add("drag");
+        } else if (Math.abs(dy) > 10) return (st.current = null);
         else return;
       }
       if (e.cancelable) e.preventDefault();
       e.stopPropagation();
       const now = performance.now();
-      s.vx = (t.clientX - s.lx) / Math.max(1, now - s.lt);
-      s.lx = t.clientX;
-      s.lt = now;
-      s.dx = dx;
-      setX(dx, false);
+      s.hist.push([t.clientX, now]);
+      if (s.hist.length > 6) s.hist.shift();
+      s.dx = s.base + (t.clientX - s.x);
+      setX(s.dx);
     };
     const end = () => {
       const s = st.current;
       st.current = null;
+      el.classList.remove("drag");
       if (!s || s.lock !== "h") return;
-      const w = el.offsetWidth || window.innerWidth;
-      const dx = s.dx || 0;
-      const go = Math.abs(dx) > w * 0.18 || (Math.abs(s.vx) > 0.35 && Math.sign(s.vx) === Math.sign(dx));
-      if (!go || !dx) return setX(0, true);
+      const w = W();
+      const dx = s.dx ?? s.base ?? 0;
+      // 최근 80ms 속도
+      const h = s.hist;
+      const now = performance.now();
+      let i = 0;
+      while (i < h.length - 1 && now - h[i][1] > 80) i++;
+      const v = h.length > 1 && now - h[h.length - 1][1] < 60 ? (h[h.length - 1][0] - h[i][0]) / Math.max(8, h[h.length - 1][1] - h[i][1]) : 0;
+      const proj = dx + v * 160; // 이 속도로 계속 가면 어디쯤
+      const go = Math.abs(proj) > w * 0.35 && Math.sign(proj) === Math.sign(dx || v);
+      const t = track.current;
+      if (!go || !dx) {
+        // 제자리로 — 살짝 튕기며
+        springTo(t, dx, 0, v, fmt, { stiffness: 320, damping: 26 });
+        return;
+      }
       busy.current = true;
-      setX(dx < 0 ? -w : w, true);
-      setTimeout(() => {
-        (dx < 0 ? cb.current.onNext : cb.current.onPrev)?.();
-        // 날짜가 안 바뀌는 경우 대비
-        setTimeout(() => {
-          if (busy.current) {
-            busy.current = false;
-            setX(0, false);
-          }
-        }, 300);
-      }, DUR);
+      const to = dx < 0 ? -w : w;
+      springTo(t, dx, to, v, fmt, {
+        stiffness: 300,
+        damping: 36,
+        onDone: () => {
+          (dx < 0 ? cb.current.onNext : cb.current.onPrev)?.();
+          // 날짜가 안 바뀌는 경우 대비
+          setTimeout(() => {
+            if (busy.current) {
+              busy.current = false;
+              setX(0);
+            }
+          }, 250);
+        },
+      });
     };
     el.addEventListener("touchstart", start, { passive: true });
     el.addEventListener("touchmove", move, { passive: false });
     el.addEventListener("touchend", end);
     el.addEventListener("touchcancel", end);
     return () => {
+      window.removeEventListener("resize", onResize);
       el.removeEventListener("touchstart", start);
       el.removeEventListener("touchmove", move);
       el.removeEventListener("touchend", end);
