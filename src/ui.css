@@ -1111,3 +1111,13 @@ html body .ui-fit .ui-rchip, html body .ui-fit .ui-rlabel { aspect-ratio: auto !
 .ui-totoday-row { display: flex; gap: 8px; margin-top: 10px; }
 .ui-totoday-row .ui-totoday { margin-top: 0; flex: 1 1 0; width: auto; min-width: 0; white-space: nowrap; }
 .ui-totoday.me { background: var(--surface-2); color: var(--text-main); }
+
+/* v2.26 — 넘기기 부드럽게: 판이 바뀔 때 튀어나오는 효과 없음, 잡고 넘기는 동안 칸 눌림 효과 없음 */
+.ui-fit .ui-rgrid, .ui-daycar .ui-rgrid { animation: none !important; }
+.ui-daycar-track { align-items: flex-start; backface-visibility: hidden; }
+.ui-daycar-pg[aria-hidden] { overflow: hidden; pointer-events: none; }
+.ui-daycar.drag .ui-rchip, .ui-daycar.drag .ui-rchip:active { transform: none !important; filter: none !important; transition: none !important; }
+.ui-vpager-in { backface-visibility: hidden; }
+.ui-rchip { -webkit-tap-highlight-color: transparent; }
+.ui-cal-area { touch-action: pan-y; }
+.ui-vpage.two { padding-bottom: 8px !important; }

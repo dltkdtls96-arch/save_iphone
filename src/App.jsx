@@ -35,6 +35,7 @@ import BottomSheet from "./components/ui/BottomSheet";
 import NameGroups from "./components/ui/NameGroups";
 import VPager from "./components/ui/VPager";
 import DayCarousel from "./components/ui/DayCarousel";
+import { springTo, currentTranslate, stopAnim, isAnimating } from "./components/ui/spring";
 import FitBox from "./components/ui/FitBox";
 import CrewLive from "./components/CrewLive";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
@@ -2168,58 +2169,83 @@ export default function App() {
     el.style.transform = `translateX(calc(${pct}% + ${px}px))`;
   };
   const monthBusy = React.useRef(false);
-  function slideMonth(dir) {
+  // 달 넘기기: 놓을 때 속도를 이어받는 스프링 (아이폰 사진첩처럼)
+  const calW = () => calAreaRef.current?.offsetWidth || window.innerWidth;
+  const calFmt = (x) => `translate3d(${(x - calW()).toFixed(2)}px,0,0)`;
+  const calRest = () => {
+    const el = gridWrapRef.current;
+    if (el) el.style.transform = "translateX(-33.3333%)";
+  };
+  function slideMonth(dir, from = 0, v = 0) {
     if (monthBusy.current) return;
     monthBusy.current = true;
-    moveStrip(0, true, dir > 0 ? -66.6667 : 0);
-    setTimeout(() => {
-      flushSync(() => {
-        setSelectedDate((prev) => addMonthsSafe(prev, dir));
-        setCalHasSelection(false);
-      });
-      moveStrip(0, false);
-      monthBusy.current = false;
-    }, SNAP_MS);
+    const el = gridWrapRef.current;
+    springTo(el, from, dir > 0 ? -calW() : calW(), v, calFmt, {
+      stiffness: 300,
+      damping: 36,
+      onDone: () => {
+        flushSync(() => {
+          setSelectedDate((prev) => addMonthsSafe(prev, dir));
+          setCalHasSelection(false);
+        });
+        calRest();
+        monthBusy.current = false;
+      },
+    });
   }
   const onCalTouchStart = (e) => {
-    if (e.target.closest("[data-no-gesture]")) return;
+    if (e.target.closest("[data-no-gesture]") || monthBusy.current) return (swipeRef.current = { lock: "x" });
     const t = e.touches[0];
-    swipeRef.current = { x: t.clientX, y: t.clientY, lock: null };
-    lastMoveRef.current = { x: t.clientX, t: performance.now() };
+    const el = gridWrapRef.current;
+    // 되돌아가는 중에 다시 잡으면 그 자리에서
+    let base = 0;
+    if (isAnimating(el)) {
+      base = currentTranslate(el, "x") + calW();
+      stopAnim(el);
+      el.style.transform = calFmt(base);
+    }
+    swipeRef.current = { x: t.clientX, y: t.clientY, lock: base ? "h" : null, base, hist: [[t.clientX, performance.now()]] };
   };
   const onCalTouchMove = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
+    const s = swipeRef.current;
+    if (s.lock === "x" || s.lock === "v") return;
     const t = e.touches[0];
-    const dx = t.clientX - swipeRef.current.x,
-      dy = t.clientY - swipeRef.current.y;
-    if (swipeRef.current.lock === null) {
-      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > ACTIVATION_THRESHOLD)
-        swipeRef.current.lock = "h";
-      else if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > ACTIVATION_THRESHOLD)
-        swipeRef.current.lock = "v";
+    const dx = t.clientX - s.x,
+      dy = t.clientY - s.y;
+    if (s.lock === null) {
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
+        s.lock = "h";
+        s.x = t.clientX; // 잡힌 순간부터 1:1
+      } else if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > ACTIVATION_THRESHOLD) s.lock = "v";
     }
-    if (swipeRef.current.lock === "h") {
-      if (e.cancelable) e.preventDefault();
+    if (s.lock === "h") {
       longPressActiveRef.current = false;
       clearTimeout(longPressTimerRef.current);
-      moveStrip(dx, false);
-      lastMoveRef.current = { x: t.clientX, t: performance.now() };
+      s.dx = s.base + (t.clientX - s.x);
+      s.hist.push([t.clientX, performance.now()]);
+      if (s.hist.length > 6) s.hist.shift();
+      const el = gridWrapRef.current;
+      if (el) {
+        el.style.transition = "none";
+        el.style.transform = calFmt(s.dx);
+      }
     }
   };
-  const onCalTouchEnd = (e) => {
-    if (swipeRef.current.lock !== "h") {
-      swipeRef.current = { x: 0, y: 0, lock: null };
-      return;
-    }
-    const t = e.changedTouches[0];
-    const dx = t.clientX - swipeRef.current.x;
-    const now = performance.now(),
-      dt = Math.max(1, now - lastMoveRef.current.t);
-    const vx = (t.clientX - lastMoveRef.current.x) / dt;
+  const onCalTouchEnd = () => {
+    const s = swipeRef.current;
     swipeRef.current = { x: 0, y: 0, lock: null };
-    const go = Math.abs(dx) > SWIPE_X_THRESHOLD || Math.abs(vx) > VELOCITY_THRESHOLD;
-    if (go && dx !== 0) slideMonth(dx < 0 ? 1 : -1);
-    else moveStrip(0, true);
+    if (s.lock !== "h") return;
+    const h = s.hist || [];
+    const now = performance.now();
+    let i = 0;
+    while (i < h.length - 1 && now - h[i][1] > 80) i++;
+    const v = h.length > 1 && now - h[h.length - 1][1] < 60 ? (h[h.length - 1][0] - h[i][0]) / Math.max(8, h[h.length - 1][1] - h[i][1]) : 0;
+    const dx = s.dx ?? s.base ?? 0;
+    const proj = dx + v * 160;
+    const go = Math.abs(proj) > calW() * 0.3 && Math.sign(proj) === Math.sign(dx || v);
+    if (go && dx !== 0) slideMonth(dx < 0 ? 1 : -1, dx, v);
+    else springTo(gridWrapRef.current, dx, 0, v, calFmt, { stiffness: 320, damping: 26, onDone: calRest });
   };
 
   const V_SNAP_MS = 300,
@@ -2651,11 +2677,27 @@ export default function App() {
     if (!nav || !nav.isConnected) return;
     const tbTop = nav.getBoundingClientRect().top;
     if (!(tbTop > 100)) return;
+    let changed = false;
+    // 위아래 넘기기 판은 통째로 맞춤 (안쪽 화면은 판 높이를 따라감)
+    document.querySelectorAll(".ui-vpager").forEach((el) => {
+      const top = el.getBoundingClientRect().top;
+      const h = Math.max(220, Math.floor(tbTop - top));
+      if (el.style.height !== `${h}px`) {
+        el.style.height = `${h}px`;
+        changed = true;
+      }
+    });
     document.querySelectorAll(".ui-screen, .ui-scroll").forEach((el) => {
+      if (el.closest(".ui-vpage")) return;
       const top = el.getBoundingClientRect().top;
       const h = Math.max(220, Math.floor(tbTop - top - 2));
-      if (el.style.height !== `${h}px`) el.style.height = `${h}px`;
+      if (el.style.height !== `${h}px`) {
+        el.style.height = `${h}px`;
+        changed = true;
+      }
     });
+    // 전체 교번 칸 크기 다시 맞춤
+    if (changed) window.dispatchEvent(new Event("ui-refit"));
   }, []);
   useLayoutEffect(() => {
     fitScreens();
@@ -3152,9 +3194,9 @@ export default function App() {
                     dayKey={fmt(selectedDate)}
                     onPrev={goPrevDay}
                     onNext={goNextDay}
-                    prev={mk(prevEntries, `hp-${fmt(dPrev)}-${orderMode}`)}
-                    cur={mk(dayRosterEntries, `hr-${fmt(selectedDate)}-${orderMode}`)}
-                    next={mk(nextEntries, `hn-${fmt(dNext)}-${orderMode}`)}
+                    prev={mk(prevEntries, "hp")}
+                    cur={mk(dayRosterEntries, "hr")}
+                    next={mk(nextEntries, "hn")}
                   />
                 );
               })()}
@@ -3304,9 +3346,9 @@ export default function App() {
                         dayKey={fmt(selectedDate)}
                         onPrev={goPrevDay}
                         onNext={goNextDay}
-                        prev={mk(prevEntries, `rbp-${fmt(dPrev)}-${orderMode}`)}
-                        cur={mk(rosterEntries, `rb-${fmt(selectedDate)}-${orderMode}`)}
-                        next={mk(nextEntries, `rbn-${fmt(dNext)}-${orderMode}`)}
+                        prev={mk(prevEntries, "rbp")}
+                        cur={mk(rosterEntries, "rb")}
+                        next={mk(nextEntries, "rbn")}
                       />
                     );
                   })()}
@@ -3496,9 +3538,9 @@ export default function App() {
                     dayKey={fmt(selectedDate)}
                     onPrev={goPrevDay}
                     onNext={goNextDay}
-                    prev={mk(prevEntries, `rp-${fmt(dPrev)}-${orderMode}`)}
-                    cur={mk(dayRosterEntries, `rr-${fmt(selectedDate)}-${orderMode}`)}
-                    next={mk(nextEntries, `rn-${fmt(dNext)}-${orderMode}`)}
+                    prev={mk(prevEntries, "rp")}
+                    cur={mk(dayRosterEntries, "rr")}
+                    next={mk(nextEntries, "rn")}
                   />
                 );
               })()}
