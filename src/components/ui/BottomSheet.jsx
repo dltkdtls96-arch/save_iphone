@@ -12,6 +12,8 @@ export default function BottomSheet({ open, onClose, head, foot, children, tall 
   const backRef = React.useRef(null);
   const [mounted, setMounted] = React.useState(open);
   const closing = React.useRef(false);
+  const backDown = React.useRef(false);
+  const openedAt = React.useRef(0);
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
   const H = () => ref.current?.offsetHeight || 500;
@@ -35,6 +37,8 @@ export default function BottomSheet({ open, onClose, head, foot, children, tall 
     const el = ref.current;
     if (!open || !el) return;
     closing.current = false;
+    backDown.current = false;
+    openedAt.current = performance.now();
     const from = isAnimating(el) ? currentTranslate(el, "y") : H();
     springTo(el, from, 0, 0, fmt, springOf(0.38, 1));
     if (backRef.current) {
@@ -146,7 +150,19 @@ export default function BottomSheet({ open, onClose, head, foot, children, tall 
   if (!mounted) return null;
   return createPortal(
     <>
-      <div ref={backRef} className="ui-backdrop" onClick={() => onCloseRef.current?.()} style={{ opacity: 0, animation: "none" }} />
+      <div
+        ref={backRef}
+        className="ui-backdrop"
+        // 꾹 눌러 연 뒤 손을 뗄 때 생기는 클릭으로 바로 닫히지 않게: 배경을 새로 눌렀을 때만 닫음
+        onTouchStart={() => (backDown.current = true)}
+        onMouseDown={() => (backDown.current = true)}
+        onClick={() => {
+          if (!backDown.current || performance.now() - openedAt.current < 350) return;
+          backDown.current = false;
+          onCloseRef.current?.();
+        }}
+        style={{ opacity: 0, animation: "none" }}
+      />
       <div
         ref={ref}
         className={"ui-sheet ui-sheet-spring" + (tall ? " tall" : "")}
