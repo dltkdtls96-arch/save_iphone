@@ -1295,3 +1295,6 @@ html body .ui-rchip.hl.hl.hl { box-shadow: inset 0 0 0 2.5px var(--hl) !importan
 /* 내 칸: 테두리 대신 칸 전체를 색으로 채움 (강조색 정했으면 그 색, 없으면 기본색) */
 html body .ui-rchip.me.me.me { background: var(--hl, var(--accent)) !important; box-shadow: none !important; }
 html body .ui-rchip.me.me.me .c, html body .ui-rchip.me.me.me .n { color: #fff !important; }
+/* 달력 칸: 내용을 세로 가운데로 — 퇴근 시각이 칸 아래에 붙지 않게 위아래 여백 같게 */
+html body .ui-cal-area .ui-cell { justify-content: center; padding-top: 4px; padding-bottom: 6px; }
+html body .ui-cal-area .ui-cell.roomy { padding-top: 6px; padding-bottom: 8px; }
