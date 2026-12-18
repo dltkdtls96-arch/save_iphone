@@ -399,9 +399,11 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     const bus = [...g("BUS"), ...g("CAR"), ...g("WALK")];
     const inc = incoming(site);
     const ops = opsTeams(today);
-    return (
-      <>
-        {inc.length > 0 && (
+    // 들어오는 열차는 내가 곧 여기서 열차를 받을 때만 위에, 아니면 맨 아래에 참고로
+    const myGiver = me ? handover(me).giver : null;
+    const incTop = !!(myGiver && (myGiver.where === ST_OF[site] || myGiver.where === BASE_OF[site]) && myGiver.at - t <= 30 && myGiver.at >= t);
+    const incCard = (
+      inc.length > 0 && (
           <div className="cl-card">
             <div className="cl-card-h">
               <TrainFront size={15} /> {st}로 들어오는 열차 <small>30분 안</small>
@@ -415,7 +417,11 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               </button>
             ))}
           </div>
-        )}
+        )
+    );
+    return (
+      <>
+        {incTop && incCard}
         <div className="cm-site">
           <div className="cm-grid">
             <div className="cm-col">
@@ -528,6 +534,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             <Pencil size={13} /> 운용실 · 지도실 명단 바꾸기
           </button>
         </div>
+        {!incTop && incCard}
       </>
     );
   };
