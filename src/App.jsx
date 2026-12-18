@@ -39,6 +39,8 @@ import { springTo, currentTranslate, stopAnim, isAnimating, simState, project, s
 import FitBox from "./components/ui/FitBox";
 import { useRouteLive } from "./components/RouteLive";
 import CrewLive from "./components/CrewLive";
+import ShuttleSheet from "./components/ShuttleSheet";
+import { Bus as BusIcon } from "lucide-react";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
@@ -2641,6 +2643,7 @@ export default function App() {
     vpH = vp.h;
   const calAreaRef = React.useRef(null);
   const [calAreaH, setCalAreaH] = useState(0);
+  const [shuttleOpen, setShuttleOpen] = useState(false);
   useLayoutEffect(() => {
     const el = calAreaRef.current;
     if (!el) return;
@@ -2938,10 +2941,15 @@ export default function App() {
                   {["일", "월", "화", "수", "목", "금", "토"][today.getDay()]}요일
                 </span>
               </h1>
-              <button className="ui-pill" onClick={() => setWhoSheet("home")}>
-                {selectedDepot} · {tempName || myName || "이름 선택"}
-                <ChevronDown size={15} />
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button className="ui-iconbtn sh-open" aria-label="셔틀" onClick={() => setShuttleOpen(true)}>
+                  <BusIcon size={19} />
+                </button>
+                <button className="ui-pill" onClick={() => setWhoSheet("home")}>
+                  {selectedDepot} · {tempName || myName || "이름 선택"}
+                  <ChevronDown size={15} />
+                </button>
+              </div>
             </div>
             {(() => {
               const person = tempName || myName;
@@ -3093,8 +3101,9 @@ export default function App() {
                   const rows = Math.floor(last / 7) + 1;
                   const cells = all.slice(0, rows * 7);
                   const cellH = calAreaH ? (calAreaH - (rows - 1) * 5 - 4) / rows : 80;
-                  const showIn = cellH >= 60 * uiFs;
-                  const showOut = cellH >= 78 * uiFs;
+                  const showIn = cellH >= 44 * uiFs;
+                  const showOut = cellH >= 56 * uiFs;
+                  const tight = cellH < 80 * uiFs;
                   const activeName = tempName || myName;
                   return (
                     <div
@@ -3117,7 +3126,7 @@ export default function App() {
                         return (
                           <button
                             key={i}
-                            className={"ui-cell" + (isOut ? " out" : "") + (isToday ? " today" : "") + (isSel ? " sel" : "") + (cellH >= 88 * uiFs ? " roomy" : "")}
+                            className={"ui-cell" + (isOut ? " out" : "") + (isToday ? " today" : "") + (isSel ? " sel" : "") + (cellH >= 88 * uiFs ? " roomy" : "") + (tight && showOut ? " tight" : "")}
                             onTouchStart={() => {
                               longPressDidFireRef.current = false;
                               longPressActiveRef.current = true;
@@ -3708,6 +3717,8 @@ export default function App() {
           </nav>
         </FixedTabbarPortal>
       </div>
+
+      <ShuttleSheet open={shuttleOpen} onClose={() => setShuttleOpen(false)} depot={selectedDepot} dayTypeOf={(d) => getDayType(d, holidaySet)} />
 
       <BottomSheet
         open={tabEdit}
