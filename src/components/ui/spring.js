@@ -10,8 +10,35 @@ export function rubber(x, dim) {
 }
 
 // from → to, v0 = 손 뗄 때 속도(px/ms). fmt(x) 로 transform 문자열을 만듦
+// 동작 줄이기(손쉬운 사용) 켠 사람은 튕김 없이 바로
+const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+// 손 뗀 속도로 어디까지 갈지 (애플 스크롤 감속식) — v: px/ms
+export const project = (v, rate = 0.995) => (v * rate) / (1 - rate);
+// 튕김 정도: ratio 1 = 안 튕김, 0.8 = 살짝 (휙 넘겼을 때만)
+export const springOf = (response = 0.36, ratio = 1) => {
+  const k = Math.pow((2 * Math.PI) / response, 2);
+  return { stiffness: k, damping: 2 * ratio * Math.sqrt(k) };
+};
+// 최근 80ms 손가락 속도 (px/ms)
+export function velocityOf(hist) {
+  const now = performance.now();
+  if (!hist || hist.length < 2 || now - hist[hist.length - 1][1] > 60) return 0;
+  let i = 0;
+  while (i < hist.length - 2 && now - hist[i][1] > 80) i++;
+  const a = hist[i],
+    b = hist[hist.length - 1];
+  return (b[0] - a[0]) / Math.max(8, b[1] - a[1]);
+}
+
 export function springTo(el, from, to, v0, fmt, opts = {}) {
   if (!el) return null;
+  if (reduceMotion()) {
+    stopAnim(el);
+    el.style.transition = "none";
+    el.style.transform = fmt(to);
+    opts.onDone?.();
+    return null;
+  }
   const k = opts.stiffness ?? 260;
   const c = opts.damping ?? 28;
   const m = 1;

@@ -1,7 +1,7 @@
 // 위아래 두 장 넘기기 (쇼츠처럼): 첫 장 맨 아래에서 위로 밀면 둘째 장, 둘째 장 맨 위에서 아래로 밀면 첫 장
 // 손가락 1:1, 놓으면 속도 이어받는 스프링, 더 못 가는 끝에서는 고무줄처럼 당겨졌다 튕겨 돌아옴
 import React from "react";
-import { springTo, rubber, currentTranslate, stopAnim, isAnimating } from "./spring";
+import { springTo, rubber, currentTranslate, stopAnim, isAnimating, project, springOf, velocityOf } from "./spring";
 
 const atBottom = (el) => !el || el.scrollHeight - el.clientHeight - el.scrollTop < 2;
 const atTop = (el) => !el || el.scrollTop < 2;
@@ -47,7 +47,7 @@ export default function VPager({ page, onPage, first, second, hint }) {
     const curPx = currentTranslate(t, "y");
     pageRef.current = page;
     const from = curPx + page * H();
-    springTo(t, from, 0, lastV.current, fmt, { stiffness: 280, damping: 34 });
+    springTo(t, from, 0, lastV.current, fmt, springOf(0.38, 1));
     lastV.current = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
@@ -110,21 +110,17 @@ export default function VPager({ page, onPage, first, second, hint }) {
       st.current = null;
       if (!s || s.lock !== "v") return;
       const h = H();
-      const hs = s.hist;
-      const now = performance.now();
-      let i = 0;
-      while (i < hs.length - 1 && now - hs[i][1] > 80) i++;
-      const v = hs.length > 1 && now - hs[hs.length - 1][1] < 60 ? (hs[hs.length - 1][0] - hs[i][0]) / Math.max(8, hs[hs.length - 1][1] - hs[i][1]) : 0;
+      const v = velocityOf(s.hist);
       const d = s.d || 0;
       const p = pageRef.current;
-      const proj = d + v * 160;
-      const go = s.toward && Math.abs(proj) > h * 0.22 && (p === 0 ? proj < 0 : proj > 0);
+      const proj = d + project(v);
+      const go = s.toward && Math.abs(proj) > h * 0.4 && (p === 0 ? proj < 0 : proj > 0);
       if (go) {
         lastV.current = v;
         onPageRef.current(p === 0 ? 1 : 0);
       } else {
         // 제자리로 튕겨 돌아옴
-        springTo(inner.current, d, 0, s.toward ? v : v * 0.4, fmt, { stiffness: 300, damping: 26 });
+        springTo(inner.current, d, 0, s.toward ? v : v * 0.4, fmt, springOf(0.34, 0.82));
       }
     };
     el.addEventListener("touchstart", start, { passive: true });

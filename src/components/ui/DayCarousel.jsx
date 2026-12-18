@@ -1,6 +1,6 @@
 // 날짜 넘기기 (사진첩처럼): 손가락을 1:1로 따라가고, 놓으면 속도를 이어받아 스프링으로 멈춤
 import React from "react";
-import { springTo, currentTranslate, stopAnim, isAnimating, simState } from "./spring";
+import { springTo, currentTranslate, stopAnim, isAnimating, simState, project, springOf, velocityOf } from "./spring";
 
 const FIT_VARS = ["--cols", "--ch", "--gap", "--fc", "--fn", "--fl", "--fs2"];
 export default function DayCarousel({ dayKey, prev, cur, next, onPrev, onNext }) {
@@ -52,7 +52,7 @@ export default function DayCarousel({ dayKey, prev, cur, next, onPrev, onNext })
     const s = dir ? simState(t) : null;
     if (s) {
       const w = W();
-      springTo(t, s.x + (dir < 0 ? w : -w), 0, s.v, fmt, { stiffness: 300, damping: 36 });
+      springTo(t, s.x + (dir < 0 ? w : -w), 0, s.v, fmt, springOf(0.36, 1));
     } else setX(0);
   }, [dayKey]);
   React.useEffect(() => {
@@ -103,22 +103,18 @@ export default function DayCarousel({ dayKey, prev, cur, next, onPrev, onNext })
       if (!s || s.lock !== "h") return;
       const w = W();
       const dx = s.dx ?? s.base ?? 0;
-      // 최근 80ms 속도
-      const h = s.hist;
-      const now = performance.now();
-      let i = 0;
-      while (i < h.length - 1 && now - h[i][1] > 80) i++;
-      const v = h.length > 1 && now - h[h.length - 1][1] < 60 ? (h[h.length - 1][0] - h[i][0]) / Math.max(8, h[h.length - 1][1] - h[i][1]) : 0;
-      const proj = dx + v * 160;
+      const v = velocityOf(s.hist);
+      // 손 뗀 속도로 멈출 곳을 내다보고, 거기서 가장 가까운 날로
+      const proj = dx + project(v);
       const t = track.current;
       // 손 뗀 위치 + 속도로 갈 곳을 정함 (넘어가는 중에 다시 잡아 반대로 튕겨도 자연스럽게)
-      const dir = proj < -w * 0.35 ? -1 : proj > w * 0.35 ? 1 : 0;
+      const dir = proj < -w * 0.5 ? -1 : proj > w * 0.5 ? 1 : 0;
       if (!dir) {
         // 제자리로 — 살짝 튕기며
-        springTo(t, dx, 0, v, fmt, { stiffness: 320, damping: 26 });
+        springTo(t, dx, 0, v, fmt, springOf(0.34, Math.abs(v) > 0.3 ? 0.82 : 1));
         return;
       }
-      springTo(t, dx, dir * w, v, fmt, { stiffness: 300, damping: 36 });
+      springTo(t, dx, dir * w, v, fmt, springOf(0.36, 1));
       // 움직이는 동안 바로 날짜를 바꿔 끼움 (움직임은 따로 돌아가서 안 멈춤)
       pending.current = dir;
       const tok = ++tokRef.current;
