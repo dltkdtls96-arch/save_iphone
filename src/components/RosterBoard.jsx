@@ -49,7 +49,8 @@ function scrollParent(el) {
   }
   return null;
 }
-function useFit(ref, deps) {
+// secs: 묶음별 칸 수 (성씨칸 포함). 줄 수를 계산으로 구해서 화면을 몇 번만 재고 끝냄 (넘길 때 버벅임 방지)
+function useFit(ref, secs, deps) {
   React.useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -58,10 +59,21 @@ function useFit(ref, deps) {
       // 날짜 넘기기의 옆 판은 가운데 판 크기를 그대로 씀 (DayCarousel 이 복사)
       if (el.closest(".ui-daycar-pg[aria-hidden]")) return;
       const sc = scrollParent(el);
-      if (!sc || !el.offsetParent) return;
+      if (!sc || !el.offsetParent || !secs.length) return;
       const scR = sc.getBoundingClientRect();
-      const top = el.getBoundingClientRect().top + sc.scrollTop - scR.top;
+      const elR = el.getBoundingClientRect();
       const padB = parseFloat(getComputedStyle(sc).paddingBottom) || 0;
+      // 보일 때의 영역 아래 끝 (탭바에 가리는 만큼은 뺌)
+      let limit = sc.clientHeight - padB;
+      const nav = document.querySelector("nav.ui-tabbar");
+      if (nav) {
+        const vp = sc.closest(".ui-vpager");
+        const pg = sc.closest(".ui-vpage");
+        const shownTop = vp && pg ? vp.getBoundingClientRect().top + (scR.top - pg.getBoundingClientRect().top) : scR.top;
+        const navTop = nav.getBoundingClientRect().top;
+        if (navTop > 100) limit = Math.min(limit, navTop - shownTop - 4);
+      }
+      const top = elR.top + sc.scrollTop - scR.top;
       // 판 아래 안내 글씨 등 같은 스크롤 안의 뒷 내용
       let after = 0;
       for (let n = el; n && n !== sc; n = n.parentElement) {
@@ -74,62 +86,83 @@ function useFit(ref, deps) {
           after += s.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
         }
       }
-      const avail = sc.clientHeight - top - padB - Math.min(after, 60) - 4;
+      const avail = limit - top - Math.min(after, 60) - 4;
       if (avail < 120) return;
       const W = el.clientWidth;
       const fs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-fs")) || 1;
       const gap = W < 360 ? 3 : 4;
-      const set = (cols, ch) => {
-        const cw = (W - gap * (cols - 1)) / cols;
-        const m = Math.min(cw, ch);
-        el.style.setProperty("--cols", cols);
-        el.style.setProperty("--ch", ch + "px");
-        el.style.setProperty("--gap", gap + "px");
-        el.style.setProperty("--fc", Math.max(8, Math.min(13.5 * fs, m * 0.3, cw / 3.1)) + "px");
-        el.style.setProperty("--fn", Math.max(8, Math.min(12.5 * fs, ch * 0.27, (cw - 2) / 3.15)) + "px");
-        el.style.setProperty("--fl", Math.max(10, Math.min(20 * fs, m * 0.44)) + "px");
-        el.style.setProperty("--fs2", Math.max(7.5, Math.min(10.5 * fs, m * 0.22)) + "px");
-        return el.scrollHeight;
-      };
+      const S = secs.length;
+      const rows = (cols) => secs.reduce((a, n) => a + Math.ceil(n / cols), 0);
       const sq = (cols) => (W - gap * (cols - 1)) / cols;
-      // 1) 정사각형 그대로 열 수만 늘려서 들어가면 그걸로
-      for (let cols = 7; cols <= 9; cols++) {
-        const h0 = set(cols, sq(cols));
-        if (h0 <= avail) {
-          // 남는 공간이 있으면 칸을 세로로 조금 늘려 꽉 채움 (최대 1.25배)
-          const h1 = set(cols, sq(cols) + 10);
-          const sl = (h1 - h0) / 10 || 1;
-          const ch = Math.min(sq(cols) * 1.25, sq(cols) + Math.max(0, (avail - h0) / sl));
-          set(cols, Math.floor(ch * 10) / 10);
-          return;
+      const set = (cols, ch) => {
+        const cw = sq(cols);
+        const m = Math.min(cw, ch);
+        const st = el.style;
+        st.setProperty("--cols", cols);
+        st.setProperty("--ch", ch.toFixed(1) + "px");
+        st.setProperty("--gap", gap + "px");
+        st.setProperty("--fc", Math.max(8, Math.min(13.5 * fs, m * 0.3, cw / 3.1)).toFixed(1) + "px");
+        st.setProperty("--fn", Math.max(8, Math.min(12.5 * fs, ch * 0.27, (cw - 2) / 3.15)).toFixed(1) + "px");
+        st.setProperty("--fl", Math.max(10, Math.min(20 * fs, m * 0.44)).toFixed(1) + "px");
+        st.setProperty("--fs2", Math.max(7.5, Math.min(10.5 * fs, m * 0.22)).toFixed(1) + "px");
+      };
+      // 한 번 재서 칸 말고 나머지(제목 등) 높이를 구함
+      const c0 = 40;
+      set(7, c0);
+      const R7 = rows(7);
+      const F = el.scrollHeight - R7 * c0 - (R7 - S) * gap;
+      const Hof = (cols, ch) => F + rows(cols) * ch + (rows(cols) - S) * gap;
+      const chFor = (cols) => (avail - F - (rows(cols) - S) * gap) / rows(cols);
+      let cols = 0,
+        ch = 0;
+      // 1) 정사각형 그대로 들어가는 가장 적은 열 수 → 남는 높이만큼 칸을 세로로 (최대 1.25배)
+      for (let c = 7; c <= 9; c++) {
+        if (Hof(c, sq(c)) <= avail) {
+          cols = c;
+          ch = Math.min(sq(c) * 1.25, chFor(c));
+          break;
         }
       }
-      // 2) 그래도 넘치면 9열에서 칸 높이를 줄여 맞춤 (높이에 대해 거의 일차식)
-      const cols = sq(8) * 0.62 > 24 ? 8 : 9;
-      const a = 26,
-        b = 40;
-      const ha = set(cols, a),
-        hb = set(cols, b);
-      const slope = (hb - ha) / (b - a) || 1;
-      let ch = Math.max(22, Math.min(sq(cols), a + (avail - ha) / slope));
-      // 한두 번 더 다듬어서 남는 공간 없이 꽉 차게
-      for (let k = 0; k < 2; k++) {
-        const h = set(cols, ch);
-        if (Math.abs(avail - h) < 3) break;
-        ch = Math.max(22, Math.min(sq(cols), ch + (avail - h) / slope));
+      // 2) 그래도 넘치면 8~9열에서 칸 높이를 줄여 맞춤
+      if (!cols) {
+        cols = sq(8) * 0.62 > 24 ? 8 : 9;
+        ch = Math.max(22, Math.min(sq(cols), chFor(cols)));
       }
-      set(cols, Math.floor(ch * 10) / 10);
+      ch = Math.floor(ch * 10) / 10;
+      set(cols, ch);
+      // 확인: 넘치면 그만큼만 줄임
+      const R = rows(cols);
+      let over = el.scrollHeight - avail;
+      if (sc.scrollHeight > sc.clientHeight + 1 && sc.scrollHeight - sc.clientHeight < 120) over = Math.max(over, sc.scrollHeight - sc.clientHeight);
+      if (over > 0.5 && ch > 22) set(cols, Math.max(22, Math.floor((ch - over / R - 0.2) * 10) / 10));
     };
     const go = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(run);
     };
     run();
-    // 내용 높이가 바뀌어도 다시 재지 않음 (재면 칸 크기 ↔ 영역 크기가 서로 흔들림) — 화면 크기 바뀔 때만
+    // 화면(영역) 크기가 바뀔 때만 다시 — 내용 높이로 다시 재면 서로 흔들림
     window.addEventListener("resize", go);
+    window.addEventListener("ui-refit", go);
+    const sc = scrollParent(el);
+    let ro = null;
+    if (sc && window.ResizeObserver) {
+      let w0 = sc.clientWidth,
+        h0 = sc.clientHeight;
+      ro = new ResizeObserver(() => {
+        if (sc.clientWidth === w0 && sc.clientHeight === h0) return;
+        w0 = sc.clientWidth;
+        h0 = sc.clientHeight;
+        go();
+      });
+      ro.observe(sc);
+    }
+    document.fonts?.ready?.then(go);
     return () => {
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       window.removeEventListener("resize", go);
+      window.removeEventListener("ui-refit", go);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -137,7 +170,6 @@ function useFit(ref, deps) {
 
 export default function RosterBoard({ entries, grouped, bySurname, editMode, myName, highlightMap, onTap, swipe, short }) {
   const fitRef = React.useRef(null);
-  useFit(fitRef, [entries.length, grouped, bySurname, short]);
   // 이름순: 성(첫 글자)별로 묶어서 가나다순
   const surnameGroups = React.useMemo(() => {
     if (!bySurname) return null;
@@ -149,6 +181,13 @@ export default function RosterBoard({ entries, grouped, bySurname, editMode, myN
     }
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
   }, [bySurname, entries]);
+  // 묶음별 칸 수 → 자동 맞춤
+  const secs = React.useMemo(() => {
+    if (surnameGroups) return [entries.length + surnameGroups.length];
+    if (grouped) return GROUPS.map((g) => entries.filter((e) => g.kinds.includes(e.kind)).length).filter((n) => n > 0);
+    return entries.length ? [entries.length] : [];
+  }, [entries, grouped, surnameGroups]);
+  useFit(fitRef, secs, [secs.join(","), short]);
   const body = surnameGroups ? (
     // 성씨 표시는 칸 하나로 끼워 넣어 촘촘하게 — 강조색 테두리만
     <div className="ui-rgrid" style={{ marginTop: 10 }}>
