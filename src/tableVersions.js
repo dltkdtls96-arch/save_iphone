@@ -116,3 +116,20 @@ export function rowFromPack(pack, name, date, anchorFallback) {
   const idx = mod(pack.nameMap.get(name) + (pack.shift || 0) + dayDiff(date, anchor), pack.rows.length);
   return pack.rows[idx];
 }
+
+// 파일 기준으로 그 날 그 사람이 받는 교번 코드 (예: "9d") — 기준 추천용
+export function codeAt(common, name, date) {
+  if (!common?.names?.length || !common?.gyobun?.length || !name) return "";
+  const i = common.names.findIndex((n) => norm(n) === norm(name));
+  const anchor = parseYmd(common.baseDate);
+  if (i < 0 || !anchor) return "";
+  const d = date instanceof Date ? date : parseYmd(date);
+  if (!d) return "";
+  return common.gyobun[mod(i + seatShiftOf(common) + dayDiff(d, anchor), common.names.length)] || "";
+}
+// 기준 추천: 내 이름이 새 교번표에 있으면 "바뀌는 날에 나 = ○D", 없으면 파일 기준 그대로
+export function suggestBase(common, myName, start) {
+  const code = codeAt(common, myName, start);
+  if (code) return { mode: "person", date: start, name: common.names.find((n) => norm(n) === norm(myName)), code, mine: true };
+  return { mode: "person", date: common.baseDate, name: common.baseName, code: common.baseCode, mine: false };
+}

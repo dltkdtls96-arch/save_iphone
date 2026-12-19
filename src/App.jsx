@@ -22,7 +22,7 @@ import {
   copyZipSlot,
   clearImageCache,
 } from "./dataEngine";
-import { versionOf, commonAt, buildPack, rowFromPack, withBase, carryPhones, ymdOf } from "./tableVersions";
+import { versionOf, commonAt, buildPack, rowFromPack, withBase, carryPhones, ymdOf, suggestBase } from "./tableVersions";
 import { upcomingBundled, bundledUrl, getUsedKind, setUsedKind } from "./tableManifest";
 import SetupWizard from "./components/SetupWizard";
 import { buildTemplates, applyOverride } from "./overrideEngine";
@@ -2150,7 +2150,11 @@ export default function App() {
         map,
         file,
         start: upcomingTbl.start,
-        base: { mode: "person", date: c.baseDate, name: c.baseName, code: c.baseCode },
+        base: (() => {
+          // 자동 넣기도 내 이름 기준으로 기록 (보이는 기준이 "1월 1일 나 = ○D")
+          const sb = suggestBase(c, myName, upcomingTbl.start);
+          return { mode: "person", date: sb.date, name: sb.name, code: sb.code };
+        })(),
         label: upcomingTbl.label,
         fileBase: { baseDate: c.baseDate, baseName: c.baseName, baseCode: c.baseCode },
       });

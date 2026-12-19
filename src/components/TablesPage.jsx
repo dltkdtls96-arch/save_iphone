@@ -3,7 +3,7 @@ import React from "react";
 import { Plus, Upload, Package, AlertTriangle, Download } from "lucide-react";
 import BottomSheet from "./ui/BottomSheet";
 import { loadZipToCommonMap } from "../dataEngine";
-import { buildPack, rowFromPack, withBase, parseYmd, ymdOf } from "../tableVersions";
+import { buildPack, rowFromPack, withBase, parseYmd, ymdOf, suggestBase } from "../tableVersions";
 
 const WK = ["일", "월", "화", "수", "목", "금", "토"];
 const kr = (s) => {
@@ -148,6 +148,7 @@ export function NewTableSheet({ open, onClose, depotKey, depot, curCommon, editN
   const [bCode, setBCode] = React.useState("");
   const [label, setLabel] = React.useState("");
   const fileBase = React.useRef(null);
+  const [suggested, setSuggested] = React.useState(null);
 
   React.useEffect(() => {
     if (!open) return;
@@ -190,10 +191,13 @@ export function NewTableSheet({ open, onClose, depotKey, depot, curCommon, editN
       fileBase.current = { baseDate: c.baseDate, baseName: c.baseName, baseCode: c.baseCode };
       const st = hintStart && hintStart >= tomorrow ? hintStart : c.baseDate && c.baseDate >= tomorrow ? c.baseDate : tomorrow;
       setStart(st);
+      // 기준 추천: 내 이름으로 "바뀌는 날에 나 = ○D" (파일 기준으로 계산)
+      const sb = suggestBase(c, myName, st);
       setMode("person");
-      setBDate(c.baseDate || st);
-      setBName(c.baseName || c.names[0]);
-      setBCode(c.baseCode || c.gyobun[0]);
+      setBDate(sb.date || st);
+      setBName(sb.name || c.baseName || c.names[0]);
+      setBCode(sb.code || c.baseCode || c.gyobun[0]);
+      setSuggested(sb.mine ? sb : null);
       setLabel(hintLabel || `${(parseYmd(st) || new Date()).getFullYear()} 개편 교번표`);
       setStep(2);
     } catch (e) {
@@ -216,6 +220,19 @@ export function NewTableSheet({ open, onClose, depotKey, depot, curCommon, editN
     }
   };
 
+  // 바뀌는 날을 바꾸면, 추천 기준(나)도 그 날로 같이 옮김
+  const onStart = (v) => {
+    setStart(v);
+    if (suggested && mode === "person" && bDate === suggested.date && bName === suggested.name && bCode === suggested.code && nextCommon0) {
+      const sb = suggestBase(withBase(nextCommon0, { mode: "person", date: suggested.date, name: suggested.name, code: suggested.code }), myName, v);
+      if (sb.mine) {
+        setBDate(sb.date);
+        setBCode(sb.code);
+        setSuggested(sb);
+      }
+    }
+  };
+  const isSuggested = !!suggested && mode === "person" && bDate === suggested.date && bName === suggested.name && bCode === suggested.code;
   const base = mode === "date" ? { mode, date: bDate } : { mode, date: bDate, name: bName, code: bCode };
   const nextCommon = nextCommon0 ? withBase(nextCommon0, base) : null;
   const pack = React.useMemo(() => (nextCommon ? buildPack(nextCommon) : null), [nextCommon0, mode, bDate, bName, bCode]);
@@ -332,7 +349,7 @@ export function NewTableSheet({ open, onClose, depotKey, depot, curCommon, editN
           </div>
           <label className="sp-inp">
             <span>바뀌는 날</span>
-            <input type="date" min={tomorrow} value={start} onChange={(e) => setStart(e.target.value)} />
+            <input type="date" min={tomorrow} value={start} onChange={(e) => onStart(e.target.value)} />
           </label>
           <div className="sp-note" style={{ margin: "-2px 2px 0" }}>
             이 날 첫차부터 새 교번표 · 전날까지는 기존 교번표
@@ -376,10 +393,21 @@ export function NewTableSheet({ open, onClose, depotKey, depot, curCommon, editN
                   </select>
                 </label>
                 <div className="ds-prev">
-                  <b>
-                    {krY(bDate)}에 {bName} = {labelOf(bCode).replace(/d$/i, "D")}
-                  </b>
-                  <div className="ds-prev-n">이걸 기준으로 다른 사람은 교번표 순서대로 자동 배치돼요</div>
+                  {isSuggested && (
+                    <span className="sp-bdg b" style={{ marginBottom: 6, display: "inline-flex" }}>
+                      추천 · 내 이름으로
+                    </span>
+                  )}
+                  <div>
+                    <b>
+                      {krY(bDate)}에 {bName} = {labelOf(bCode).replace(/d$/i, "D")}
+                    </b>
+                  </div>
+                  <div className="ds-prev-n">
+                    {isSuggested
+                      ? "새 교번표 파일로 계산한 내 다이아예요. 다르면 고쳐 주세요. 다른 사람은 순서대로 자동 배치돼요"
+                      : "이걸 기준으로 다른 사람은 교번표 순서대로 자동 배치돼요"}
+                  </div>
                 </div>
               </>
             ) : (
