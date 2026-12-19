@@ -1,6 +1,7 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
-import { BellRing, ChevronRight, Bus, RefreshCw } from "lucide-react";
+import { BellRing, ChevronRight, Bus, RefreshCw, Phone } from "lucide-react";
+import { BUS_RIDE } from "../crew/busTT";
 import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia, trainCands, addTrain } from "../crew/engine";
 
 const nowMin = () => {
@@ -39,7 +40,8 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
   const key = date ? new Date(date).toDateString() : "";
   return React.useMemo(() => {
     const byTrain = new Map();
-    if (!parsedByDepot || !rowAtDateFor) return { byTrain };
+    const riders = new Map();
+    if (!parsedByDepot || !rowAtDateFor) return { byTrain, riders };
     const d = new Date(date);
     d.setHours(0, 0, 0, 0);
     const tm = new Date(d);
@@ -54,21 +56,44 @@ export function useCrewToday({ parsedByDepot, rowAtDateFor, computeInOut, holida
           segs = buildTimeline({ depot, row, inOut: computeInOut(row, d, holidaySet), date: d, holidaySet, nextDayType: nd }).segs;
         } catch {}
         const dia = typeof row.dia === "number" ? `${row.dia}D` : String(row.dia || "");
-        for (const s of segs)
-          if (s.type === "DRIVE") {
-            addTrain(byTrain, s.leg, { id: `${depot}::${name}`, name, depot, dia, leg: s.leg });
+        segs.forEach((s, j) => {
+          if (s.type === "DRIVE") addTrain(byTrain, s.leg, { id: `${depot}::${name}`, name, depot, dia, leg: s.leg });
+          // 같은 셔틀 타는 사람 (먼저 승강장에 와 있는 사람이 잡아줄 수 있음)
+          if (s.type === "BUS" && !/셔틀 없음/.test(s.text)) {
+            let ready = s.s;
+            for (let k = j - 1; k >= 0 && (segs[k].type === "S_BUS" || segs[k].type === "S_WAIT" || segs[k].type === "B_BUS"); k--) ready = segs[k].s;
+            const key = busKey(s);
+            if (!riders.has(key)) riders.set(key, []);
+            riders.get(key).push({ id: `${depot}::${name}`, name, depot, dia, ready });
           }
+        });
       }
     }
-    return { byTrain };
+    return { byTrain, riders };
   }, [parsedByDepot, rowAtDateFor, computeInOut, holidaySet, key]);
+}
+// 셔틀 한 대 = 사업소 · 방향(역→기지 S / 기지→역 B) · 출발 시각
+const busKey = (s) => `${s.site}|${/→ 기지/.test(s.text) ? "S" : "B"}|${Math.round(s.s)}`;
+// 빠듯한 셔틀: 먼저 승강장에 있을 같은 셔틀 탈 사람 (잡아달라고 전화)
+function holdersOf(crew, me, s) {
+  const R = crew?.riders;
+  if (!R) return [];
+  // 1) 같은 셔틀 탈 사람 중 먼저 승강장에 와 있는 사람
+  const same = (R.get(busKey(s)) || []).filter((x) => x.id !== me && x.ready <= s.s - 2).map((x) => ({ ...x, how: "같이 탐", k: x.ready }));
+  // 2) 기지에서 그 셔틀 타고 막 역에 내리는 사람 (기사님 바로 옆)
+  const come = [];
+  const t = Math.round(s.s);
+  for (let d = t - BUS_RIDE - 8; d <= t - BUS_RIDE; d++)
+    for (const x of R.get(`${s.site}|B|${d}`) || []) if (x.id !== me) come.push({ ...x, how: "셔틀 타고 옴", k: s.s - (d + BUS_RIDE) });
+  const seen = new Set();
+  return [...same.sort((a, b) => a.k - b.k), ...come.sort((a, b) => a.k - b.k)].filter((x) => !seen.has(x.id) && seen.add(x.id)).slice(0, 3);
 }
 // 내린 뒤 기지(사업소)로 가는 방법: 셔틀이면 탈 수 있는 첫 셔틀 시각
 export function rideAfter(segs, i, arr) {
   for (let j = i + 1; j < segs.length && j < i + 6; j++) {
     const x = segs[j];
     if (x.type === "DRIVE" || x.type === "S_PLAT") return null; // 또 운전하면 아님
-    if (x.type === "BUS") return `셔틀 ${hm(x.s)} (내리고 ${Math.max(0, Math.round(x.s - arr))}분)`;
+    if (x.type === "BUS") return `셔틀 ${hm(x.s)} (내리고 ${Math.max(0, Math.round(x.s - arr))}분)${x.alt != null ? ` · 놓치면 ${hm(x.alt)}` : ""}`;
     if (x.type === "CAR") return "자기차로 기지";
     if (x.type === "WALK") return "걸어서 사업소";
   }
@@ -134,7 +159,7 @@ export function actionsOf(segs, crew, me) {
         out.push({ t: s.s, imp: 2, title: "셔틀 승강장으로", sub: s.text });
         break;
       case "BUS":
-        out.push({ t: s.s, imp: 3, bus: !/셔틀 없음/.test(s.text), title: /셔틀 없음/.test(s.text) ? s.text : `셔틀 출발 ${hm(s.s)}`, sub: s.text.replace(/^\d\d:\d\d /, "") });
+        out.push({ t: s.s, imp: 3, alt: s.alt, holders: s.alt != null ? holdersOf(crew, me, s) : null, bus: !/셔틀 없음/.test(s.text), title: /셔틀 없음/.test(s.text) ? s.text : `셔틀 출발 ${hm(s.s)}`, sub: s.text.replace(/^\d\d:\d\d /, "") });
         break;
       case "DRIVE": {
         const L = s.leg;
@@ -208,7 +233,7 @@ export function actionsOf(segs, crew, me) {
       // 같은 시각 할 일: 중요한 쪽이 제목, 나머지는 아랫줄로
       const [main, sub] = a.imp > p.imp ? [a, p] : [p, a];
       const extra = /셔틀/.test(main.sub || "") && /셔틀/.test(sub.title) ? null : sub.title; // 셔틀 안내 중복 빼기
-      merged[merged.length - 1] = { ...main, sub: [main.sub, extra].filter(Boolean).join(" · "), bus: main.bus || sub.bus };
+      merged[merged.length - 1] = { ...main, sub: [main.sub, extra].filter(Boolean).join(" · "), bus: main.bus || sub.bus, alt: main.alt ?? sub.alt, holders: main.holders || sub.holders };
     } else merged.push({ ...a });
   }
   return merged;
@@ -263,7 +288,7 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
 }
 
 // 홈 "오늘" 카드 자리에 들어가는 다음 할 일 카드
-export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
+export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneOf }) {
   if (!data) return null;
   const { t, acts } = data;
   const [a0, ...rest] = acts;
@@ -317,9 +342,34 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
             <div className="nx-bus">
               <Bus size={16} />
               <b>{hm(b.t)} 셔틀</b>
-              <span>{b.sub}</span>
+              <span>{String(b.sub || "").replace(/ · 놓치면 \d\d:\d\d/, "")}</span>
               <i>{left(b.t - t)}</i>
-              {drop && drop !== b && <small>내린 뒤 {Math.round(b.t - drop.t)}분</small>}
+              {drop && drop !== b && <small>내린 뒤 {Math.round(b.t - drop.t)}분{b.alt != null ? ` · 놓치면 ${hm(b.alt)} (${left(b.alt - t)})` : ""}</small>}
+              {b.holders?.length > 0 && b.t >= t && (
+                <div className="nx-hold" onClick={(e) => e.stopPropagation()}>
+                  <em>잡아달라고 전화</em>
+                  {b.holders.map((h) => {
+                    const num = String(phoneOf?.(h.name, h.depot) || "").replace(/[^0-9+]/g, "");
+                    const label = `${String(h.depot).charAt(0)} ${h.dia} ${h.name} · ${h.how}`;
+                    return num.length >= 7 ? (
+                      <span
+                        key={h.id}
+                        role="link"
+                        className="call"
+                        aria-label={`${h.name}에게 전화`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          window.location.href = `tel:${num}`;
+                        }}
+                      >
+                        <Phone size={13} /> {label}
+                      </span>
+                    ) : (
+                      <span key={h.id}>{label}</span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })()}

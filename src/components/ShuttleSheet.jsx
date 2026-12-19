@@ -25,9 +25,12 @@ export function guessPlace(segs, t) {
   for (const s of segs) {
     if (s.e < t - 1 || s.s > t + 120 || !ST_OF[s.site]) continue;
     const at = s.type === "BUS" ? s.s : s.e;
-    if (s.type === "S_BUS" || (s.type === "S_WAIT" && s.orType === "S_BUS")) return { k: ST_OF[s.site], at };
+    if (s.type === "S_BUS" || (s.type === "S_WAIT" && s.orType === "S_BUS")) {
+      const b = segs.find((x) => x.type === "BUS" && x.s >= s.e - 0.01 && x.s <= s.e + 1);
+      return { k: ST_OF[s.site], at: b ? b.s : at, alt: b?.alt };
+    }
     if (s.type === "B_BUS") return { k: BA_OF[s.site], at };
-    if (s.type === "BUS") return { k: /기지/.test(s.text) ? ST_OF[s.site] : BA_OF[s.site], at };
+    if (s.type === "BUS") return { k: /기지/.test(s.text) ? ST_OF[s.site] : BA_OF[s.site], at, alt: s.alt };
   }
   const cur = segs.find((s) => t >= s.s && t < s.e);
   if (cur && ST_OF[cur.site]) {
@@ -174,7 +177,7 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf, segs }) 
         {first != null ? (
           <div className="sh-big">
             <div className="l">
-              <div className="lab">{mine != null ? "내 근무로 탈 셔틀" : "가장 빠른 셔틀"}</div>
+              <div className="lab">{mine != null ? (auto?.alt != null ? "내 근무로 탈 셔틀 · 빠듯 (말해서 잡기)" : "내 근무로 탈 셔틀") : "가장 빠른 셔틀"}</div>
               <div className="tm">{hm(first)}</div>
               <div className="ar">{p.to} 도착 약 {hm(first + BUS_RIDE)}</div>
             </div>
@@ -199,7 +202,7 @@ export default function ShuttleSheet({ open, onClose, depot, dayTypeOf, segs }) 
               <div key={x} className={"sh-nx" + (x < first ? " early" : "")}>
                 <b>{hm(x)}</b>
                 <span>
-                  {x - t < 1 ? "지금" : x - t < 60 ? `${x - t}분 뒤` : `${Math.floor((x - t) / 60)}시간 ${(x - t) % 60}분 뒤`}{x < first ? " · 더 이름" : ""}{x === list[list.length - 1] ? <em className="sh-lastb"> · 막차</em> : null}
+                  {x - t < 1 ? "지금" : x - t < 60 ? `${x - t}분 뒤` : `${Math.floor((x - t) / 60)}시간 ${(x - t) % 60}분 뒤`}{x < first ? " · 더 이름" : ""}{mine != null && x === auto?.alt ? " · 놓치면" : ""}{x === list[list.length - 1] ? <em className="sh-lastb"> · 막차</em> : null}
                 </span>
               </div>
             ))}
