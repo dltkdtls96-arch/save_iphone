@@ -1346,3 +1346,8 @@ html[data-theme="dark"] .sh-seg button.on { background: color-mix(in srgb, var(-
 .sh-autonote { margin: 8px 2px 0; font-size: 12.5px; color: var(--text-sub); }
 .sh-nx.early b { color: var(--text-sub); }
 .ui-cell .t.ph { visibility: hidden; }
+/* v2.29.4 빠듯한 셔틀: 잡아줄 사람 전화 */
+.nx-hold { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.nx-hold em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent-orange, #ff9f0a); }
+.nx-hold span { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: color-mix(in srgb, #30d158 18%, transparent); color: var(--text); text-decoration: none; }
+.nx-hold span:not(.call) { background: var(--cell-bg); }

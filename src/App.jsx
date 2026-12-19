@@ -2892,6 +2892,14 @@ export default function App() {
 
   const myRowToday = myName ? rowAtDateForNameWithOverride(myName, today) : null;
   const { parsedByDepot: packsForHome, rowAtDateFor: rowForHome } = useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesByDepot });
+  const homePhoneOf = React.useCallback(
+    (name, depot) => {
+      const common = commonMap?.[DEPOT_TO_ZIP_KEY[depot] || depot];
+      const i = (common?.names || []).indexOf(name);
+      return String((i >= 0 && common?.phones?.[i]) || "").trim();
+    },
+    [commonMap]
+  );
   const crewToday = useCrewToday({ parsedByDepot: packsForHome, rowAtDateFor: rowForHome, computeInOut, holidaySet, date: today });
   const nextUpData = useNextUp({
     depot: selectedDepot,
@@ -2970,6 +2978,7 @@ export default function App() {
                     night={a.t.isNight}
                     kind={a.kind}
                     onOpen={() => setSelectedTab("live")}
+                    phoneOf={homePhoneOf}
                   />
                 );
               const n1 = addDaysSafe(d0, 1),
