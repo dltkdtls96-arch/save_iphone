@@ -1,6 +1,6 @@
 // ‹ 12월 17일 (목) [오늘] › — 가운데를 누르면 날짜 고르기
 import React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, CornerUpLeft } from "lucide-react";
 
 const WK = ["일", "월", "화", "수", "목", "금", "토"];
 const iso = (d) => {
@@ -9,7 +9,27 @@ const iso = (d) => {
 };
 export const krDate = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${WK[d.getDay()]})`;
 
-export default function DateBar({ date, today, onPrev, onNext, onPick, onToday }) {
+// "12월 19일 (토)" — 토 파랑 · 일·공휴일 빨강 · 오늘이면 날짜 강조
+export function DateText({ date, today, holidaySet, suffix }) {
+  if (!date) return null;
+  const isT = today && iso(date) === iso(today);
+  const hol = date.getDay() === 0 || !!holidaySet?.has?.(iso(date));
+  const wc = hol ? "wd-sun" : date.getDay() === 6 ? "wd-sat" : "";
+  return (
+    <span className={"dl" + (isT ? " is-today" : "")}>
+      <span className="dl-md">
+        {date.getMonth() + 1}월 {date.getDate()}일
+      </span>{" "}
+      <span className={wc}>
+        ({WK[date.getDay()]}
+        {date.getDay() !== 0 && holidaySet?.has?.(iso(date)) ? "·공" : ""})
+      </span>
+      {suffix}
+    </span>
+  );
+}
+
+export default function DateBar({ date, today, holidaySet, onPrev, onNext, onPick, onToday }) {
   const isToday = iso(date) === iso(today);
   return (
     <div className="ui-datebar">
@@ -17,12 +37,12 @@ export default function DateBar({ date, today, onPrev, onNext, onPick, onToday }
         <ChevronLeft size={19} />
       </button>
       <div className="mid">
-        {krDate(date)}
+        <DateText date={date} today={today} holidaySet={holidaySet} />
         {isToday ? (
-          <span className="ui-badge">오늘</span>
+          <span className="db-today">오늘</span>
         ) : (
           <span
-            className="ui-badge go"
+            className="db-go"
             style={{ position: "relative", zIndex: 2 }}
             onClick={(e) => {
               e.preventDefault();
@@ -30,6 +50,7 @@ export default function DateBar({ date, today, onPrev, onNext, onPick, onToday }
               onToday?.();
             }}
           >
+            <CornerUpLeft size={12} strokeWidth={2.6} />
             오늘로
           </span>
         )}

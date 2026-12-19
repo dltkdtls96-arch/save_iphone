@@ -1486,3 +1486,61 @@ html[data-theme="dark"] .sp-call { color: #30d158; }
 .sc-range { width: 100%; margin-top: 12px; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--p), var(--surface-2) var(--p)); outline: none; }
 .sc-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
 .sc-range::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+
+/* v2.31 교번표 개편 */
+.tb-card { border-radius: 18px; padding: 14px 16px; background: var(--card-strong); box-shadow: var(--card-shadow); }
+.tb-card.cur { box-shadow: inset 0 0 0 1.5px #30d158; }
+.tb-card.next { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tb-r { display: flex; align-items: center; gap: 8px; }
+.tb-t { font-size: calc(19px * var(--ui-fs, 1)); font-weight: 800; margin: 6px 0 2px; }
+.tb-arrow { text-align: center; padding: 8px 0; color: var(--text-muted); font-size: 13px; font-weight: 700; }
+.tb-steps { display: flex; gap: 12px; }
+.tb-steps span { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: var(--text-muted); }
+.tb-steps i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+.tb-steps .on { color: var(--text-main); }
+.tb-steps .on i { background: var(--accent); color: #fff; }
+.tb-steps .ok i { background: #30d158; color: #fff; }
+.tb-sum { background: var(--surface-2); box-shadow: none; }
+.tb-k { width: 84px; flex: none; }
+.tb-legend { display: grid; grid-template-columns: 40px 3fr 4fr; font-size: 11.5px; margin-top: 4px; color: var(--text-muted); text-align: center; }
+.tb-legend span { grid-column: 2; }
+.tb-legend b { color: var(--accent); }
+.inner-box { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+.tb-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tb-warn { margin-top: 10px; padding: 11px 13px; border-radius: 14px; background: rgba(255, 159, 10, 0.13); color: #c77700; font-size: 13px; font-weight: 600; line-height: 1.45; }
+html[data-theme="dark"] .tb-warn { color: #ffb340; }
+.sp-inp select { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none; color: var(--text-main); font-size: 16px; }
+
+/* v2.31 달력: 날짜 숫자 높이 통일 · 휴만 가운데 */
+.ui-cell .dia.ph { visibility: hidden; }
+.ui-cell .rest-mid { position: absolute; left: 0; right: 0; top: calc(16px * var(--ui-fs, 1)); bottom: 2px; display: flex; align-items: center; justify-content: center; margin: 0 !important; pointer-events: none; }
+.tb-card.offer { margin-top: 12px; box-shadow: inset 0 0 0 1.5px var(--accent), var(--card-shadow); }
+.tb-auto { width: 100%; margin-top: 12px; height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; }
+.tb-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); border-top-color: transparent; animation: tb-spin .8s linear infinite; }
+@keyframes tb-spin { to { transform: rotate(360deg); } }
+.sp-dash.sub { margin-top: 10px; font-size: 13.5px; padding: 11px; color: var(--text-sub); }
+
+/* v2.31 전체 › 수정 창 (달력 다이아 바꾸기와 같은 모양) */
+.pe-segs { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-top: 10px; }
+.pe-segs .ui-seg button:disabled { opacity: 0.35; }
+.pe-ov { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px 8px 12px; border-radius: 12px; background: rgba(255, 159, 10, 0.13); font-size: calc(12.5px * var(--ui-fs, 1)); color: var(--text-main); }
+.pe-ov span { flex: 1; min-width: 0; }
+.pe-ovbtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 9px; border: 0; background: var(--card-strong); color: var(--text-main); font-weight: 700; font-size: 12.5px; }
+.ds-prev.warn { background: rgba(255, 159, 10, 0.14); }
+.pe-swap { display: grid; gap: 6px; }
+.pe-swap > div { display: flex; align-items: center; gap: 8px; }
+.pe-swap .n { min-width: 56px; font-weight: 700; font-size: calc(14px * var(--ui-fs, 1)); }
+.pe-swap b { font-size: calc(17px * var(--ui-fs, 1)); font-weight: 800; }
+.pe-swap .ar { color: var(--text-sub); }
+.ds-prev-n { margin-top: 6px; }
+
+/* 날짜 요일 색: 토 파랑 · 일·공휴일 빨강 · 오늘 강조 */
+.wd-sat { color: var(--sat, #4b91f7) !important; }
+.wd-sun { color: var(--accent-red, #ff5a5f) !important; }
+.dl.is-today .dl-md { color: var(--accent); }
+.ui-vtop2 { margin-bottom: 8px; }
+.ui-rdate .d .dl.is-today .dl-md { color: var(--accent); }
+/* 날짜 줄: "오늘"은 표시만(점+글자), "오늘로"는 누르는 버튼(채운 파랑) */
+.db-today { display: inline-flex; align-items: center; gap: 4px; font-size: calc(11.5px * var(--ui-fs, 1)); font-weight: 800; color: var(--accent); }
+.db-today::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+.db-go { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(12px * var(--ui-fs, 1)); font-weight: 800; box-shadow: 0 2px 8px rgba(49, 130, 246, 0.35); cursor: pointer; }

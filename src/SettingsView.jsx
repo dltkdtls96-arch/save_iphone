@@ -165,6 +165,8 @@ export default function SettingsView(props) {
     peopleRows,
     onRenamePerson,
     routePreview,
+    renderTables,
+    tablesInfo,
   } = props;
 
   const palette = [
@@ -754,6 +756,7 @@ export default function SettingsView(props) {
     look: "테마 색·글자",
     scale: "행로표 배율",
     highlight: "사람별 강조 색",
+    tables: "기존·새 교번표",
     tsv: "TSV 고급편집",
     diag: "저장소 진단",
   };
@@ -817,6 +820,7 @@ export default function SettingsView(props) {
           <div className="ui-glabel">교번 데이터</div>
           <div className="ui-group">
             <Row color="#00a878" icon={<Wand2 size={16} />} label="설정 마법사 다시 실행" onClick={() => onOpenSetupWizard?.()} />
+            {renderTables && <Row color="#3182f6" icon={<FileText size={16} />} label="기존·새 교번표" value={tablesInfo || ""} onClick={() => go("tables")} />}
             <Row color="#f04452" icon={<CalendarDays size={16} />} label="공휴일" value="자동 등록 · 직접 추가" onClick={() => go("holiday")} />
             {isTsvDepot && <Row color="#6b7684" icon={<FileText size={16} />} label="TSV 고급편집" onClick={() => go("tsv")} />}
           </div>
@@ -888,6 +892,7 @@ export default function SettingsView(props) {
                 preview={routePreview}
               />
             )}
+            {page === "tables" && renderTables?.()}
             {page === "highlight" && (
               <HighlightPage highlightMap={highlightMap} setHighlightMap={setHighlightMap} nameList={nameList} myName={myName} rows={peopleRows} />
             )}

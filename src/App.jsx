@@ -19,7 +19,11 @@ import {
   repairCommonMapFromZipBlob,
   normalizeCommonWorktime,
   fetchKoreanHolidaysDetailed,
+  copyZipSlot,
+  clearImageCache,
 } from "./dataEngine";
+import { versionOf, commonAt, buildPack, rowFromPack, withBase, carryPhones, ymdOf } from "./tableVersions";
+import { upcomingBundled, bundledUrl, getUsedKind, setUsedKind } from "./tableManifest";
 import SetupWizard from "./components/SetupWizard";
 import { buildTemplates, applyOverride } from "./overrideEngine";
 import {
@@ -32,6 +36,7 @@ import {
 import PersonEditSheet from "./components/PersonEditSheet";
 import DutySheet from "./components/DutySheet";
 import { PersonActionSheet, SwapSheet } from "./components/PersonActionSheet";
+import { TablesPage, NewTableSheet } from "./components/TablesPage";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import NameGroups from "./components/ui/NameGroups";
@@ -42,9 +47,9 @@ import FitBox from "./components/ui/FitBox";
 import { useRouteLive } from "./components/RouteLive";
 import CrewLive from "./components/CrewLive";
 import ShuttleSheet from "./components/ShuttleSheet";
-import { Bus as BusIcon } from "lucide-react";
+import { Bus as BusIcon, CornerUpLeft } from "lucide-react";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
-import DateBar, { krDate } from "./components/ui/DateBar";
+import DateBar, { krDate, DateText } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
 import { ro } from "./components/ui/josa";
 import { useUiPrefs } from "./uiPrefs";
@@ -359,6 +364,7 @@ function monthGridMonday(selectedDate) {
 
 const DEFAULT_HOLIDAYS_25_26 = KR_HOLIDAYS.join("\n");
 
+const dispCodeOf = (c) => (/^\d+d$/i.test(String(c || "")) ? String(c).replace(/d$/i, "D") : String(c || ""));
 function getDayType(date, holidaySet) {
   const dow = date.getDay();
   if (holidaySet.has(fmt(date))) return "휴";
@@ -823,6 +829,7 @@ export default function App() {
 
   const [overridesByDepot, setOverridesByDepot] = useState({});
   const [paSheet, setPaSheet] = useState({ open: false });
+  const [tableSheet, setTableSheet] = useState({ open: false, edit: null });
   const [swapSheet, setSwapSheet] = useState({ open: false });
   const [dutyModal, setDutyModal] = useState({
     open: false,
@@ -864,7 +871,8 @@ export default function App() {
   function applyOverrideToRow(row, depot, dateObj, name) {
     const iso = fmt(stripTime(new Date(dateObj)));
     const vRaw = overridesByDepot?.[depot]?.[iso]?.[name];
-    return applyOverride(row, vRaw, overrideTemplates);
+    const vp = depot === selectedDepot ? packForDate(dateObj) : null;
+    return applyOverride(row, vRaw, vp ? vp.templates : overrideTemplates);
   }
 
   function rowAtDateForNameWithOverride(name, dateObj) {
@@ -1321,6 +1329,16 @@ export default function App() {
     [peopleRows]
   );
 
+  // 교번표 개편: 예약한 새 교번표 / 지난 교번표 (날짜에 따라 골라 씀)
+  const selCommonRaw = commonMap?.[DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot];
+  const nextPackSel = useMemo(() => (selCommonRaw?.next?.common ? buildPack(selCommonRaw.next.common) : null), [selCommonRaw]);
+  const prevPackSel = useMemo(() => (selCommonRaw?.prev?.common ? buildPack(selCommonRaw.prev.common) : null), [selCommonRaw]);
+  const packForDate = (date) => {
+    const v = versionOf(selCommonRaw, date);
+    return v === "next" ? nextPackSel : v === "prev" ? prevPackSel : null;
+  };
+  const namesAt = (date) => packForDate(date)?.names || nameList;
+
   // 기준일에 "names[i] ↔ gyobun[i]" 가 아닌 경우(아직 오늘로 재배치 전인
   // ZIP 원본)에도 맞게 계산되도록 baseName/baseCode 로 자리 차이를 보정.
   // 재배치(rebase) 후에는 항상 0.
@@ -1594,6 +1612,38 @@ export default function App() {
       } catch {}
     })();
   }, []);
+
+  // ── 교번표 개편: 시작일이 되면 예약한 새 교번표를 지금 교번표로 ──
+  useEffect(() => {
+    if (!commonMap) return;
+    const t = ymdOf(today);
+    let changed = false;
+    const nextMap = { ...commonMap };
+    for (const [k, c] of Object.entries(commonMap)) {
+      if (!c?.next?.start || !c.next.common || t < c.next.start) continue;
+      const { next: nx, prev: _old, ...curRest } = c;
+      const st = new Date(nx.start + "T00:00:00");
+      st.setDate(st.getDate() - 1);
+      nextMap[k] = {
+        ...nx.common,
+        key: k,
+        since: nx.start,
+        label: nx.label || "새 교번표",
+        prev: { until: ymdOf(st), label: c.label || "이전 교번표", common: { ...curRest, key: `${k}@prev` } },
+      };
+      changed = true;
+    }
+    if (!changed) return;
+    setCommonMap(nextMap);
+    saveCommonDataToDB(nextMap).catch(() => {});
+    (async () => {
+      await copyZipSlot("latest", "prev");
+      await copyZipSlot("next", "latest");
+      clearImageCache();
+      await restoreZipHandleFromDB("latest");
+    })();
+    toast("새 교번표로 바뀌었어요");
+  }, [commonMap, todayKey]);
 
   // ── 공휴일 자동 확인 (1주일에 한 번, 공식 데이터만, 추가만) ──
   useEffect(() => {
@@ -2010,6 +2060,8 @@ export default function App() {
   }, []);
 
   function rowAtDateForName(name, date) {
+    const vp = packForDate(date);
+    if (vp) return rowFromPack(vp, name, date);
     if (!nameIndexMap.has(name) || !peopleRows.length) return undefined;
     const baseIdx = nameIndexMap.get(name);
     const dd = diffDays(date, anchorDate);
@@ -2017,8 +2069,108 @@ export default function App() {
     return peopleRows[idx];
   }
 
+  // 교번표 개편 예약 저장 (설정 › 교번표 · 자동 받기 공통)
+  async function scheduleTables({ map, file, start, base, label, fileBase }) {
+
+    const myKey = DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot;
+    const nextMap = { ...commonMap };
+    if (map) {
+      // 새 파일: 파일에 있는 모든 소속에 같은 날짜로 예약 (내 소속만 기준 맞추기 적용)
+      for (const k of Object.keys(map)) {
+        if (!commonMap?.[k]?.names?.length) continue;
+        let nc = { ...map[k], key: `${k}@next` };
+        const fb = { baseDate: nc.baseDate, baseName: nc.baseName, baseCode: nc.baseCode };
+        if (k === myKey) nc = withBase(nc, base);
+        nc = carryPhones(nc, commonMap[k]);
+        nextMap[k] = { ...commonMap[k], next: { start, label, base: k === myKey ? base : null, fileBase: k === myKey ? fileBase : fb, common: nc, createdAt: Date.now() } };
+      }
+      try {
+        await saveZipBlobToDB(file, file.name, "next");
+      } catch {}
+    } else {
+      // 날짜·기준만 수정: 모든 소속 시작일 맞춤, 내 소속 기준 다시
+      for (const k of Object.keys(nextMap)) {
+        const nx = nextMap[k]?.next;
+        if (!nx) continue;
+        let nc = nx.common;
+        if (k === myKey) nc = withBase({ ...nc, ...(nx.fileBase || {}) }, base);
+        nextMap[k] = { ...nextMap[k], next: { ...nx, start, label: k === myKey ? label : nx.label, base: k === myKey ? base : nx.base, common: nc } };
+      }
+    }
+    setCommonMap(nextMap);
+    await saveCommonDataToDB(nextMap).catch(() => {});
+    setTableSheet({ open: false, edit: null });
+    toast(`${krDate(new Date(start + "T00:00:00"))}부터 새 교번표로 자동으로 바뀌어요`);
+  }
+
+  // 앱에 들어있는 새 교번 자동 받기 → 파일 기준 그대로 시작일부터 예약
+  const [, setTblUsedKind] = useState(() => getUsedKind());
+  const tblUsedKind = getUsedKind(); // 처음 설정을 다시 하면 바뀌니까 매번 읽음
+  const upcomingTbl = upcomingBundled(todayKey);
+  const offerTbl = upcomingTbl && tblUsedKind !== upcomingTbl.key ? upcomingTbl : null;
+  const [autoTblBusy, setAutoTblBusy] = useState(false);
+  // 처음 설정에서 "새 교번도 추가"를 켰으면 → 끝나자마자 교번표 추가 화면을 이어서 띄움 (파일은 앱에 들어있는 걸로)
+  useEffect(() => {
+    let want = "";
+    try {
+      want = localStorage.getItem("gbAutoNext") || "";
+    } catch {}
+    if (!want || !selCommonRaw?.names?.length) return;
+    try {
+      localStorage.removeItem("gbAutoNext");
+    } catch {}
+    // 앱에 새 교번이 들어있으면 그 파일로 바로, 없으면 ZIP 올리기부터
+    if (!selCommonRaw.next) setTableSheet({ open: true, edit: null, auto: !!offerTbl });
+  }, [selCommonRaw, offerTbl]);
+  async function autoScheduleBundled() {
+    if (!upcomingTbl || autoTblBusy) return;
+    setAutoTblBusy(true);
+    try {
+      const res = await fetch(bundledUrl(upcomingTbl));
+      if (!res.ok) throw new Error("새 교번 파일을 받지 못했어요");
+      const blob = await res.blob();
+      const file = new File([blob], upcomingTbl.file.split("/").pop(), { type: "application/zip" });
+      const map = await loadZipToCommonMap(file, null, "next");
+      const myKey = DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot;
+      const c = map?.[myKey];
+      if (!c?.names?.length) throw new Error(`새 교번에 ${selectedDepot} 교번표가 없어요`);
+      const cur = selCommonRaw;
+      const sameTbl =
+        cur?.gyobun?.length === c.gyobun.length &&
+        cur.gyobun.every((g, i) => String(g).toLowerCase() === String(c.gyobun[i]).toLowerCase()) &&
+        [...cur.names].sort().join() === [...c.names].sort().join();
+      if (sameTbl) {
+        // 이미 새 교번으로 쓰는 중 (처음 설정에서 새 교번을 고른 경우)
+        setUsedKind(upcomingTbl.key);
+        setTblUsedKind(upcomingTbl.key);
+        toast("이미 새 교번표를 쓰고 있어요");
+        return;
+      }
+      await scheduleTables({
+        map,
+        file,
+        start: upcomingTbl.start,
+        base: { mode: "person", date: c.baseDate, name: c.baseName, code: c.baseCode },
+        label: upcomingTbl.label,
+        fileBase: { baseDate: c.baseDate, baseName: c.baseName, baseCode: c.baseCode },
+      });
+    } catch (e) {
+      toast(e?.message || "새 교번을 받지 못했어요");
+    } finally {
+      setAutoTblBusy(false);
+    }
+  }
+
+  // 지금 교번표만으로 (개편 예약 무시) — 새 교번표 미리보기의 "전" 칸
+  function curOnlyLabelAt(name, date) {
+    if (!nameIndexMap.has(name) || !peopleRows.length) return "";
+    const r0 = peopleRows[mod(nameIndexMap.get(name) + seatShift + diffDays(date, anchorDate), peopleRows.length)];
+    const r = applyOverride(r0, overridesByDepot?.[selectedDepot]?.[fmt(stripTime(new Date(date)))]?.[name], overrideTemplates);
+    return r?.dia == null ? "" : typeof r.dia === "number" ? `${r.dia}D` : String(r.dia).replace(/\s+/g, "");
+  }
+
   function rosterAt(date) {
-    return nameList.map((n) => {
+    return namesAt(date).map((n) => {
       const r = rowAtDateForNameWithOverride(n, date);
       return { name: n, row: r, dia: r?.dia };
     });
@@ -2032,9 +2184,10 @@ export default function App() {
 
   // 날짜별 DIA 순 목록 (옆 날짜 미리보기에도 씀)
   function buildDiaGridRows(selectedDate) {
-    if (!nameList?.length) return [];
+    const names = namesAt(selectedDate);
+    if (!names?.length) return [];
     const yester = getYesterday(selectedDate);
-    const entries = nameList.map((name) => {
+    const entries = names.map((name) => {
       const rowToday = rowAtDateForNameWithOverride(name, selectedDate);
       const todayDia = rowToday?.dia;
       let type = "work",
@@ -2823,7 +2976,7 @@ export default function App() {
       if (/^휴/.test(s0)) return "hol";
       if (/~$/.test(s0) || s0 === "비번" || s0 === "비") return "off";
       const key = /^\d+$/.test(low) ? low + "d" : low;
-      const wt = String(currentCommonData?.worktime?.nor?.[key] || "").replace(/\s/g, "");
+      const wt = String(currentCommonData?.worktime?.nor?.[key] || currentCommonData?.next?.common?.worktime?.nor?.[key] || "").replace(/\s/g, "");
       if (wt && wt !== "----") {
         const [a, b] = wt.split("-");
         if (a && !b) return "night";
@@ -2980,8 +3133,13 @@ export default function App() {
             <div className="ui-between" style={{ height: 40 }}>
               <h1 className="ui-h1">
                 {today.getMonth() + 1}월 {today.getDate()}일{" "}
-                <span className="ui-muted" style={{ fontWeight: 600 }}>
+                {/* 요일 색: 토 파랑 · 일·공휴일 빨강 · 평일은 회색 */}
+                <span
+                  className={today.getDay() === 0 || holidaySet.has(fmt(today)) ? "wd-sun" : today.getDay() === 6 ? "wd-sat" : "ui-muted"}
+                  style={{ fontWeight: 600 }}
+                >
                   {["일", "월", "화", "수", "목", "금", "토"][today.getDay()]}요일
+                  {holidaySet.has(fmt(today)) && today.getDay() !== 0 ? <small style={{ fontSize: "0.72em", marginLeft: 2 }}>(공)</small> : null}
                 </span>
               </h1>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -3107,15 +3265,16 @@ export default function App() {
               </div>
               {fmt(selectedDate).slice(0, 7) !== fmt(today).slice(0, 7) || !calHasSelection ? (
                 <button
-                  className="ui-pill"
-                  style={{ height: 32 }}
+                  className="db-go"
+                  style={{ height: 30, border: 0, padding: "0 11px 0 9px" }}
                   onClick={() => {
                     setSelectedDate(today);
                     setCalHasSelection(true);
                     lastClickedRef.current = fmt(today);
                   }}
                 >
-                  오늘
+                  <CornerUpLeft size={13} strokeWidth={2.6} />
+                  오늘로
                 </button>
               ) : (
                 <div className="ui-row ui-sub" style={{ gap: 8, fontSize: "calc(11px * var(--ui-fs, 1))" }}>
@@ -3170,6 +3329,7 @@ export default function App() {
                         const lab = row?.dia == null ? "" : typeof row.dia === "number" ? `${row.dia}D` : String(row.dia);
                         const dt = getDayType(d, holidaySet);
                         const work = !(k === "off" || k === "hol" || k === "etc") && t.in && t.in !== "-";
+                        const isRest = /^휴/.test(lab) || /~$/.test(lab); // 휴·비번은 가운데
                         return (
                           <button
                             key={i}
@@ -3220,9 +3380,11 @@ export default function App() {
                             <span className={"d " + (dt === "휴" ? "ui-sun" : dt === "토" ? "ui-sat" : "")} style={isToday ? { color: "var(--accent)" } : undefined}>
                               {d.getDate()}
                             </span>
-                            <span className={"dia k-" + k}>{lab}</span>
-                            {work && showIn && <span className="t">{t.in}</span>}
-                            {work && showOut && <span className="t t2">{t.out}</span>}
+                            {/* 날짜 숫자 높이 통일: 모든 칸 줄 수를 같게 (빈 줄은 안 보이게 자리만) · 휴만 가운데 */}
+                            <span className={"dia k-" + k + (isRest ? " ph" : "")}>{lab || "\u00a0"}</span>
+                            {showIn && <span className={"t" + (work ? "" : " ph")}>{work ? t.in : "00:00"}</span>}
+                            {showOut && <span className={"t t2" + (work ? "" : " ph")}>{work ? t.out : "00:00"}</span>}
+                            {isRest && <span className={"dia rest-mid k-" + k}>{lab}</span>}
                           </button>
                         );
                       })}
@@ -3239,8 +3401,16 @@ export default function App() {
           </div>}
           second={
             <>
-              <div className="ui-vtop">
-                <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
+              <div className="ui-vtop2" data-no-gesture>
+                <DateBar
+                  date={selectedDate}
+                  today={today}
+                  holidaySet={holidaySet}
+                  onPrev={goPrevDay}
+                  onNext={goNextDay}
+                  onPick={(d) => setSelectedDate(stripTime(d))}
+                  onToday={() => setSelectedDate(today)}
+                />
               </div>
               {allOrderSeg}
               {(() => {
@@ -3251,7 +3421,7 @@ export default function App() {
                   setSelectedTab("route");
                 };
                 const mk = (ents, k) => (
-                  <RosterBoard key={k} entries={ents} grouped={orderMode === "dia"} bySurname={orderMode === "name"} myName={myName} highlightMap={highlightMap} onTap={tapH} />
+                  <RosterBoard key={k} entries={ents} grouped={orderMode === "dia"} bySurname={orderMode === "name"} myName={myName} highlightMap={highlightMap} onTap={tapH} onLong={(e) => setPaSheet({ open: true, name: e.name, row: e.row, label: e.label, kind: e.kind, date: stripTime(new Date(selectedDate)) })} />
                 );
                 return (
                   <DayCarousel
@@ -3347,6 +3517,7 @@ export default function App() {
                     <DateBar
                       date={selectedDate}
                       today={today}
+                      holidaySet={holidaySet}
                       onPrev={goPrevDay}
                       onNext={goNextDay}
                       onPick={(d) => setSelectedDate(stripTime(d))}
@@ -3373,7 +3544,8 @@ export default function App() {
                   {(() => {
                     const tapA = (e, ev) => {
                       if (rosterEditMode) {
-                        openPersonEditModal(e.name, e.row);
+                        // 꾹 누르기와 같은 메뉴 (이날만 / 맞바꾸기 / 자리 옮기기 / 이름)
+                        setPaSheet({ open: true, name: e.name, row: e.row, label: e.label, kind: e.kind, date: stripTime(new Date(selectedDate)) });
                         return;
                       }
                       const btn = ev?.currentTarget;
@@ -3457,7 +3629,7 @@ export default function App() {
                         <ChevronLeft size={18} />
                       </button>
                       <label className={"d" + (isT ? " is-today" : "")}>
-                        {krDate(selectedDate)}
+                        <DateText date={selectedDate} today={today} holidaySet={holidaySet} />
                         <input
                           type="date"
                           aria-label="날짜 고르기"
@@ -3553,8 +3725,8 @@ export default function App() {
                   className="rounded-xl bg-gray-900/60 p-2"
                 >
                   <RouteImageView
-                    paths={currentPaths}
-                    common={currentCommonData}
+                    paths={commonAt(currentCommonData, selectedDate)?.paths || currentPaths}
+                    common={commonAt(currentCommonData, selectedDate)}
                     depot={selectedDepot}
                     code={routeCodeStr}
                     dateStr={fmt(selectedDate)}
@@ -3596,8 +3768,16 @@ export default function App() {
           </div>}
           second={
             <>
-              <div className="ui-vtop">
-                <h2>{selectedDate.getMonth() + 1}월 {selectedDate.getDate()}일 ({"일월화수목금토"[selectedDate.getDay()]}) 전체</h2>
+              <div className="ui-vtop2" data-no-gesture>
+                <DateBar
+                  date={selectedDate}
+                  today={today}
+                  holidaySet={holidaySet}
+                  onPrev={goPrevDay}
+                  onNext={goNextDay}
+                  onPick={(d) => setSelectedDate(stripTime(d))}
+                  onToday={() => setSelectedDate(today)}
+                />
               </div>
               {allOrderSeg}
               {(() => {
@@ -3606,7 +3786,7 @@ export default function App() {
                   setRoutePage(0);
                 };
                 const mk = (ents, k) => (
-                  <RosterBoard key={k} entries={ents} grouped={orderMode === "dia"} bySurname={orderMode === "name"} myName={myName} highlightMap={highlightMap} onTap={tapR} />
+                  <RosterBoard key={k} entries={ents} grouped={orderMode === "dia"} bySurname={orderMode === "name"} myName={myName} highlightMap={highlightMap} onTap={tapR} onLong={(e) => setPaSheet({ open: true, name: e.name, row: e.row, label: e.label, kind: e.kind, date: stripTime(new Date(selectedDate)) })} />
                 );
                 return (
                   <DayCarousel
@@ -3722,6 +3902,30 @@ export default function App() {
                 commonMap,
                 setCommonMap,
                 peopleRows,
+                tablesInfo: selCommonRaw?.next ? `${+selCommonRaw.next.start.slice(5, 7)}/${+selCommonRaw.next.start.slice(8)} 자동으로 바뀜` : offerTbl ? "새 교번표 나옴" : "",
+                renderTables: () => (
+                  <TablesPage
+                    depot={selectedDepot}
+                    common={selCommonRaw}
+                    onAdd={() => setTableSheet({ open: true, edit: null })}
+                    offer={offerTbl}
+                    onAuto={autoScheduleBundled}
+                    autoBusy={autoTblBusy}
+                    onEdit={() => setTableSheet({ open: true, edit: selCommonRaw?.next || null })}
+                    onDelete={async () => {
+                      const nextMap = { ...commonMap };
+                      for (const k of Object.keys(nextMap)) {
+                        if (nextMap[k]?.next) {
+                          const { next: _n, ...rest } = nextMap[k];
+                          nextMap[k] = rest;
+                        }
+                      }
+                      setCommonMap(nextMap);
+                      await saveCommonDataToDB(nextMap).catch(() => {});
+                      toast("새 교번표를 뺐어요");
+                    }}
+                  />
+                ),
                 routePreview: (sc) => {
                   const r = myName ? rowAtDateForNameWithOverride(myName, today) : null;
                   const code = tsvDiaToRouteCode(r?.dia);
@@ -3872,6 +4076,20 @@ export default function App() {
           )}
         />
       </BottomSheet>
+      <NewTableSheet
+        open={tableSheet.open}
+        onClose={() => setTableSheet({ open: false, edit: null })}
+        depotKey={DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot}
+        depot={selectedDepot}
+        curCommon={selCommonRaw}
+        editNext={tableSheet.edit}
+        bundled={offerTbl}
+        autoBundled={!!tableSheet.auto}
+        myName={myName}
+        oldLabelAt={curOnlyLabelAt}
+        kindOf={codeKind}
+        onSave={scheduleTables}
+      />
       {(() => {
         // 전체 › 사람 꾹 → 바꾸기 메뉴 · 맞바꾸기
         const labelAt = (n, d) => {
@@ -4040,6 +4258,15 @@ export default function App() {
         nameList={nameList}
         codeList={personEditCodeList}
         codeOwnerMap={codeOwnerMap}
+        timeOf={(code) => {
+          const base = peopleRows?.[0];
+          if (!base || !code || !selectedDate) return null;
+          try {
+            return computeInOut(applyOverride(base, dispCodeOf(code), overrideTemplates), selectedDate, holidaySet);
+          } catch {
+            return null;
+          }
+        }}
         onClose={() =>
           setPersonEditModal({
             open: false,
@@ -4468,6 +4695,10 @@ function useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesB
           templates: buildTemplates(rows),
           baseDate: common.baseDate || null,
           shift: calcSeatShift(common),
+          // 교번표 개편 (예약·지난)
+          vc: common,
+          nextPack: common.next?.common ? buildPack(common.next.common) : null,
+          prevPack: common.prev?.common ? buildPack(common.prev.common) : null,
         };
         continue;
       }
@@ -4494,8 +4725,17 @@ function useDepotPacks({ tablesByDepot, commonMap, anchorDateByDepot, overridesB
   }, [tablesByDepot, commonMap]);
   const rowAtDateFor = React.useCallback(
     (name, depot, date) => {
-      const pack = parsedByDepot[depot];
-      if (!pack) return undefined;
+      const pack0 = parsedByDepot[depot];
+      if (!pack0) return undefined;
+      const ver = pack0.vc ? versionOf(pack0.vc, date) : "cur";
+      const vpack = ver === "next" ? pack0.nextPack : ver === "prev" ? pack0.prevPack : null;
+      if (vpack) {
+        const base = rowFromPack(vpack, name, date);
+        if (!base) return undefined;
+        const v0 = overridesByDepot?.[depot]?.[fmt(stripTime(new Date(date)))]?.[name];
+        return applyOverride(base, v0, vpack.templates);
+      }
+      const pack = pack0;
       const { rows, nameMap } = pack;
       if (!nameMap.has(name) || !rows.length) return undefined;
       const baseIdx = nameMap.get(name);
@@ -4590,7 +4830,7 @@ function CompareWeeklyBoard({
   // 지도에서 사람 눌렀을 때 그 사람 행로표 (화면 이동 없이 그 자리에서)
   const routeView = React.useCallback(
     (name, depot, date) => {
-      const common = commonMap?.[DEPOT_TO_ZIP_KEY[depot] || depot];
+      const common = commonAt(commonMap?.[DEPOT_TO_ZIP_KEY[depot] || depot], date);
       const row = rowAtDateFor(name, depot, date);
       const code = tsvDiaToRouteCode(row?.dia);
       if (!common || !code) return null;
@@ -5321,7 +5561,10 @@ function CompareWeeklyBoard({
             return (
               <div key={isoD} className={"dh" + (i === todayColIndex ? " today" : "") + (outside ? " outm" : "")}>
                 <b className={red ? "ui-sun" : dow === 6 ? "ui-sat" : ""}>{d.getDate()}</b>
-                <small className={red ? "ui-sun" : dow === 6 ? "ui-sat" : ""}>{["일", "월", "화", "수", "목", "금", "토"][dow]}</small>
+                <small className={red ? "ui-sun" : dow === 6 ? "ui-sat" : ""}>
+                  {["일", "월", "화", "수", "목", "금", "토"][dow]}
+                  {dow !== 0 && holidaySet?.has(isoD) ? "·공" : ""}
+                </small>
               </div>
             );
           })}

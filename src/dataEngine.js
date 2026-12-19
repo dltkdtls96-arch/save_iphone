@@ -75,6 +75,15 @@ function _setImageCache(key, url, blob) {
   }
 }
 
+export function clearImageCache() {
+  for (const v of _imageCache.values()) {
+    try {
+      if (v?.url) URL.revokeObjectURL(v.url);
+    } catch {}
+  }
+  _imageCache.clear();
+}
+
 export function registerZipHandle(depotKey, jszip) {
   _zipHandles.set(depotKey, jszip);
 }
@@ -93,7 +102,7 @@ export function hasZipHandle(depotKey) {
 let _restorePromise = null;
 
 function _ensureZipHandles() {
-  if (_zipHandles.size > 0) return Promise.resolve(true);
+  if ([..._zipHandles.keys()].some((k) => !String(k).includes("@"))) return Promise.resolve(true);
   if (_restorePromise) return _restorePromise;
 
   _restorePromise = restoreZipHandleFromDB("latest")
@@ -202,7 +211,7 @@ export function normalizeCode(code) {
 //  ZIP 로딩 - 핵심 (텍스트만 파싱, 이미지는 인덱스만)
 // ─────────────────────────────────────────────
 
-export async function loadZipToCommonMap(fileOrBlob, onProgress) {
+export async function loadZipToCommonMap(fileOrBlob, onProgress, tag = "") {
   const report = (phase, loaded, total) => {
     try {
       onProgress?.({ phase, loaded, total });
@@ -267,8 +276,10 @@ export async function loadZipToCommonMap(fileOrBlob, onProgress) {
 
   const result = _parseTextsToCommonMap(parsedTexts, imageIndex);
 
+  // tag 가 있으면 (예: "next" = 예약한 새 교번표) 지금 쓰는 핸들은 건드리지 않음
   for (const key of Object.keys(result)) {
-    _zipHandles.set(key, zip);
+    _zipHandles.set(tag ? `${key}@${tag}` : key, zip);
+    if (tag) result[key].key = `${key}@${tag}`;
   }
 
   report("done", total, total);
@@ -628,6 +639,15 @@ async function _loadImageWithAutoRestore(depotKey, folder, num) {
   // 1) 핸들 있으면 바로 시도
   let zip = _zipHandles.get(depotKey);
 
+  // 예약/지난 교번표 ("as@next", "as@prev") — 그 칸에 따로 저장된 ZIP 에서
+  const at = String(depotKey).indexOf("@");
+  if (!zip && at > 0) {
+    const tag = depotKey.slice(at + 1);
+    await restoreZipHandleFromDB(tag, "@" + tag);
+    zip = _zipHandles.get(depotKey);
+    if (!zip) return null;
+  }
+
   // 2) 없으면 IDB 에서 복원 시도
   if (!zip) {
     const restored = await _ensureZipHandles();
@@ -648,10 +668,11 @@ async function _loadImageWithAutoRestore(depotKey, folder, num) {
   return _lazyLoadImageFromZip(zip, depotKey, folder, num);
 }
 
-async function _lazyLoadImageFromZip(zip, depotKey, folder, num) {
-  const cacheKey = `${depotKey}::${folder}::${num}`;
+async function _lazyLoadImageFromZip(zip, depotKeyFull, folder, num) {
+  const cacheKey = `${depotKeyFull}::${folder}::${num}`;
   const cached = _imageCache.get(cacheKey);
   if (cached) return cached.url;
+  const depotKey = String(depotKeyFull).split("@")[0];
 
   const rootFolders = Object.keys(zip.files)
     .filter((p) => p.includes("/"))
@@ -1060,7 +1081,7 @@ export async function loadZipBlobFromDB(slotKey = "latest") {
   return null;
 }
 
-export async function restoreZipHandleFromDB(slotKey = "latest") {
+export async function restoreZipHandleFromDB(slotKey = "latest", suffix = "") {
   try {
     const rec = await loadZipBlobFromDB(slotKey);
     if (!rec?.blob) {
@@ -1085,7 +1106,7 @@ export async function restoreZipHandleFromDB(slotKey = "latest") {
       ];
       for (const p of candidates) {
         if (zip.file(p)) {
-          _zipHandles.set(key, zip);
+          _zipHandles.set(key + suffix, zip);
           registered++;
           break;
         }
@@ -1590,4 +1611,18 @@ export async function diagnoseStorage() {
   }
 
   return lines.join("\n");
+}
+
+
+// 교번표 개편: ZIP 칸 옮기기 (next → latest, latest → prev)
+export async function copyZipSlot(from, to) {
+  try {
+    const rec = await loadZipBlobFromDB(from);
+    if (!rec?.blob) return false;
+    await saveZipBlobToDB(rec.blob, rec.name || to, to);
+    return true;
+  } catch (e) {
+    console.warn("[copyZipSlot]", from, to, e);
+    return false;
+  }
 }

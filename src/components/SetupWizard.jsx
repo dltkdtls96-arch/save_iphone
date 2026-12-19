@@ -13,6 +13,7 @@
  */
 
 import React, { useState, useRef } from "react";
+import { BUNDLED_TABLES, currentBundled, upcomingBundled, bundledUrl, shortDate, setUsedKind } from "../tableManifest";
 import {
   loadZipToCommonMap,
   saveCommonDataToDB,
@@ -36,12 +37,33 @@ const ALL_DEPOTS = ["안심", "월배", "경산", "문양"];
 
 // ⭐ 내장 통합 교번 데이터 ZIP 경로 (public/data/gb_data.zip)
 // Vite 가 public/ 폴더를 루트로 서빙하므로 "/data/gb_data.zip" 으로 접근됨
-const DATA_DOWNLOAD_URL = `${import.meta.env.BASE_URL}data/gb_data.zip`; // 2027.1.1부터 (새 교번)
-const DATA_DOWNLOAD_URL_OLD = `${import.meta.env.BASE_URL}data/gb_data_old.zip`; // 2026.12월까지 (기존 교번)
-const BUNDLED_CHOICES = [
-  { key: "old", title: "📅 12월까지", sub: "기존 교번" },
-  { key: "new", title: "🆕 2027.1.1부터", sub: "새 교번" },
-];
+// 앱에 들어있는 교번 — tableManifest.js 에서 날짜로 골라 씀
+//  다음 교번 시작 전: [지금 교번, 새 교번] 두 개 / 시작일 지나면: 지금 교번 하나
+const CUR_TABLE = currentBundled();
+const NEXT_TABLE = upcomingBundled();
+// 최근(60일 안)에 시행된 새 교번 — 시행일이 지난 뒤 들어온 사람은 위에서 그걸 고르게 안내
+const RECENT_TABLE = (() => {
+  const t = CUR_TABLE;
+  if (!t?.start) return null;
+  const [y, m, d] = t.start.split("-").map(Number);
+  return (Date.now() - new Date(y, m - 1, d).getTime()) / 86400000 <= 60 ? t : null;
+})();
+// 고를 수 있는 내장 교번 (기존 방식 그대로: 하나 골라서 시작)
+const untilLabel = (start) => {
+  const [y, m, d] = start.split("-").map(Number);
+  const p = new Date(y, m - 1, d - 1);
+  const last = new Date(p.getFullYear(), p.getMonth() + 1, 0).getDate() === p.getDate();
+  return last ? `${p.getMonth() + 1}월까지` : `${p.getMonth() + 1}.${p.getDate()}까지`;
+};
+const BUNDLED_CHOICES = BUNDLED_TABLES.map((t, i) => {
+  const nx = BUNDLED_TABLES[i + 1];
+  return {
+    key: t.key,
+    title: t.start ? `🆕 ${shortDate(t.start)}부터` : nx?.start ? `📅 ${untilLabel(nx.start)}` : "📅 지금 교번",
+    sub: t.start ? "새 교번" : "기존 교번",
+  };
+});
+
 
 // 오늘 날짜 (로컬)
 function todayStr() {
@@ -85,9 +107,25 @@ export default function SetupWizard({
   const [bundledLoading, setBundledLoading] = useState(false);
   const [bundledError, setBundledError] = useState("");
   // 내장 데이터 종류: 12월까지(old) / 2027.1.1부터(new) — 오늘 날짜로 기본값
-  const [bundledKind, setBundledKind] = useState(
-    new Date() < new Date(2027, 0, 1) ? "old" : "new"
-  );
+  const [bundledKind, setBundledKind] = useState(CUR_TABLE.key); // 오늘 날짜로 기본값
+  // "교번표가 바뀌는 시기인가요?" — 켜면 완료 뒤 교번표 추가(새 교번 예약)를 이어서 함
+  const [alsoNext, setAlsoNext] = useState(false);
+  const pickKind = (k) => {
+    setBundledKind(k);
+    // 새 교번을 직접 고르면 따로 추가할 필요 없음
+    if (NEXT_TABLE && k === NEXT_TABLE.key) setAlsoNext(false);
+  };
+  // 어느 버튼으로 받는 중인지 (진행 표시 위치)
+  const [loadingVia, setLoadingVia] = useState("main");
+  const startBundled = (kind, withNext) => {
+    setAlsoNext(withNext);
+    setLoadingVia(withNext ? "next" : "main");
+    handleLoadBundled(kind);
+  };
+  const topCardRef = useRef(null);
+  const [pulseTop, setPulseTop] = useState(false);
+  // 실제로 불러온 내장 데이터 종류 (ZIP 직접 올리면 null)
+  const [loadedKind, setLoadedKind] = useState(null);
   const [bundledProgress, setBundledProgress] = useState({
     phase: "", // "downloading" | "parsing" | "saving" | "done"
     loaded: 0,
@@ -112,7 +150,8 @@ export default function SetupWizard({
   //  내장 ZIP 자동 로드 (public/data/gb_data.zip)
   //  진행률 표시: 다운로드 → 파싱 → 저장
   // ─────────────────────────────────────────
-  async function handleLoadBundled() {
+  async function handleLoadBundled(kindArg) {
+    const kind = typeof kindArg === "string" ? kindArg : bundledKind;
     setBundledLoading(true);
     setBundledError("");
     setZipError("");
@@ -121,7 +160,7 @@ export default function SetupWizard({
     try {
       // ── 1) 스트리밍 다운로드 (진행률 추적) ──
       const res = await fetch(
-        bundledKind === "old" ? DATA_DOWNLOAD_URL_OLD : DATA_DOWNLOAD_URL
+        bundledUrl(BUNDLED_TABLES.find((t) => t.key === kind) || CUR_TABLE)
       );
       if (!res.ok)
         throw new Error(`파일을 불러올 수 없습니다 (${res.status})`);
@@ -185,6 +224,7 @@ export default function SetupWizard({
       setMode("zip");
       setCommonMap(map);
       setZipFileName(fileName);
+      setLoadedKind(kind);
       setStep(3);
     } catch (err) {
       setBundledError(err.message || "내장 데이터를 불러올 수 없습니다.");
@@ -210,6 +250,7 @@ export default function SetupWizard({
       await saveCommonDataToDB(map);
       setCommonMap(map);
       setZipFileName(file.name);
+      setLoadedKind(null);
       setStep(3);
     } catch (err) {
       setZipError(err.message || "ZIP 파일을 읽는 중 오류가 발생했습니다.");
@@ -254,12 +295,24 @@ export default function SetupWizard({
   const nameList = depotData?.names?.filter(Boolean) || [];
   const gyobunList = depotData?.gyobun || [];
 
+  // 기준 날짜: 기존 교번 → 오늘 / 새 교번(아직 시작 전) → 새 교번 시작일
+  //  새 교번은 시작일부터 쓰는 거라, 그날 몇 다이아인지로 맞춰야 정확함
+  const refDate =
+    mode === "zip" && NEXT_TABLE && loadedKind === NEXT_TABLE.key
+      ? NEXT_TABLE.start
+      : todayStr();
+  const refIsToday = refDate === todayStr();
+  const refLabel = (() => {
+    const [y, m, d] = refDate.split("-").map(Number);
+    const w = ["일", "월", "화", "수", "목", "금", "토"][new Date(y, m - 1, d).getDay()];
+    return `${refIsToday ? "" : `${y}년 `}${m}월 ${d}일 (${w})`;
+  })();
+
   const [autoCode, setAutoCode] = useState("");
   function handleNameSelect(name) {
     setMyName(name);
     if (mode === "zip" && depotData && nameList.includes(name)) {
-      const today = todayStr();
-      const code = getCodeForDate(depotData, name, today);
+      const code = getCodeForDate(depotData, name, refDate);
       setMyCode(code || "");
       setAutoCode(code || "");
     } else {
@@ -273,7 +326,7 @@ export default function SetupWizard({
   // ─────────────────────────────────────────
   function handleComplete() {
     if (!myCode) return;
-    const today = todayStr();
+    const today = refDate; // 기존 교번은 오늘, 새 교번은 시작일 기준
 
     const key = DEPOT_TO_KEY[depot] || depot;
     let effectiveCommonMap = commonMap;
@@ -380,6 +433,12 @@ export default function SetupWizard({
         ? effectiveCommonMap
         : { ...(existingTsvData || {}), _pathsOnly: pathCommonMap };
 
+    if (mode === "zip") setUsedKind(loadedKind || "");
+    // 새 교번 같이 받기 → 앱이 시작하면 교번표 추가와 같은 방식으로 자동 예약
+    try {
+      if (mode === "zip" && alsoNext) localStorage.setItem("gbAutoNext", "1");
+      else localStorage.removeItem("gbAutoNext");
+    } catch {}
     onComplete({
       mode,
       depot,
@@ -389,6 +448,19 @@ export default function SetupWizard({
       commonMap: finalCommonMap,
     });
   }
+
+  const progressText = () =>
+    bundledProgress.phase === "downloading"
+      ? bundledProgress.total > 0
+        ? `다운로드 ${Math.min(100, Math.round((bundledProgress.loaded / bundledProgress.total) * 100))}%`
+        : "다운로드 중..."
+      : bundledProgress.phase === "parsing"
+      ? "파싱 중..."
+      : bundledProgress.phase === "saving"
+      ? "저장 중..."
+      : bundledProgress.phase === "done"
+      ? "완료!"
+      : "불러오는 중...";
 
   // 진행률 퍼센트
   const bundledPct =
@@ -437,7 +509,12 @@ export default function SetupWizard({
             </p>
 
             {/* ⭐ 내장 데이터 원클릭 등록 — 최상단 항상 표시 */}
-            <div className="mb-5 p-4 rounded-xl bg-emerald-600/20 border-2 border-emerald-400/60 shadow-lg shadow-emerald-900/30">
+            <div
+              ref={topCardRef}
+              className={`mb-3 p-4 rounded-xl bg-emerald-600/20 border-2 shadow-lg shadow-emerald-900/30 transition ${
+                pulseTop ? "border-amber-300 ring-4 ring-amber-300/40" : "border-emerald-400/60"
+              }`}
+            >
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-lg">⚡</span>
                 <span className="text-sm font-bold text-emerald-100">
@@ -449,25 +526,29 @@ export default function SetupWizard({
                 <br />한 번에 등록할 수 있습니다.
               </p>
 
-              {/* 받을 데이터 고르기: 12월까지 / 2027.1.1부터 */}
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                {BUNDLED_CHOICES.map((c) => (
-                  <button
-                    key={c.key}
-                    type="button"
-                    disabled={bundledLoading}
-                    onClick={() => setBundledKind(c.key)}
-                    className={`p-2.5 rounded-lg border-2 text-center transition ${
-                      bundledKind === c.key
-                        ? "bg-emerald-600/20 border-emerald-400 text-white"
-                        : "bg-gray-800/60 border-gray-600 text-gray-300"
-                    }`}
-                  >
-                    <div className="text-sm font-bold">{c.title}</div>
-                    <div className="text-xs opacity-80">{c.sub}</div>
-                  </button>
-                ))}
-              </div>
+              {/* 받을 데이터 고르기 (기존 방식): 하나 골라서 시작 */}
+              {BUNDLED_CHOICES.length > 1 && (
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  {BUNDLED_CHOICES.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      disabled={bundledLoading}
+                      onClick={() => pickKind(c.key)}
+                      className={`p-2.5 rounded-lg border-2 text-center transition ${
+                        bundledKind === c.key
+                          ? "bg-emerald-600/20 border-emerald-400 text-white"
+                          : "bg-gray-800/60 border-gray-600 text-gray-300"
+                      }`}
+                    >
+                      <div className="text-sm font-bold">{c.title}</div>
+                      <div className="text-xs opacity-80">{c.sub}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+
 
               {bundledError && (
                 <div className="mb-3 p-2.5 rounded-lg bg-red-900/50 text-red-300 text-xs">
@@ -477,7 +558,7 @@ export default function SetupWizard({
 
               <button
                 type="button"
-                onClick={handleLoadBundled}
+                onClick={() => startBundled(bundledKind, false)}
                 disabled={bundledLoading}
                 className={`relative overflow-hidden inline-flex items-center justify-center gap-2 w-full px-4 py-3 rounded-lg text-white text-sm font-bold transition shadow-md
                   ${
@@ -487,7 +568,7 @@ export default function SetupWizard({
                   }`}
               >
                 {/* 진행률 바 (확정값) */}
-                {bundledLoading && bundledProgress.total > 0 && (
+                {bundledLoading && loadingVia === "main" && bundledProgress.total > 0 && (
                   <div
                     className="absolute inset-y-0 left-0 bg-emerald-500/60 transition-all duration-200"
                     style={{ width: `${bundledPct}%` }}
@@ -495,7 +576,7 @@ export default function SetupWizard({
                 )}
 
                 {/* 진행률 바 (불확정 — Content-Length 없을 때) */}
-                {bundledLoading &&
+                {bundledLoading && loadingVia === "main" &&
                   bundledProgress.total === 0 &&
                   bundledProgress.phase && (
                     <div className="absolute inset-y-0 left-0 right-0 overflow-hidden">
@@ -505,7 +586,7 @@ export default function SetupWizard({
 
                 {/* 텍스트 (앞으로 보이도록 z-10) */}
                 <div className="relative z-10 flex items-center justify-center gap-2">
-                  {bundledLoading ? (
+                  {bundledLoading && loadingVia === "main" ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white/70 border-t-transparent rounded-full animate-spin" />
                       <span>
@@ -537,6 +618,58 @@ export default function SetupWizard({
                 순서가 바뀌어요
               </p>
             </div>
+
+            {/* 교번표가 곧 바뀌는 시기 (새 교번표 시행 전) — 따로 된 버튼 */}
+            {NEXT_TABLE ? (
+              <button
+                type="button"
+                disabled={bundledLoading}
+                onClick={() => startBundled(CUR_TABLE.key, true)}
+                className="w-full mb-5 p-4 rounded-xl bg-sky-600/15 border-2 border-sky-400/60 text-left transition hover:bg-sky-600/25"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">🔄</span>
+                  <span className="text-sm font-bold text-sky-100 flex-1">곧 교번표가 바뀌나요?</span>
+                  <span className="text-sky-300 text-lg">›</span>
+                </div>
+                <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
+                  새 교번표 시행 전이라면 — 기존 교번표로 쓰다가 시행일에 새 교번표로 자동으로 바뀌게 해 둬요.
+                </p>
+                <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-bold">
+                  <span className="px-2 py-1 rounded-md bg-gray-700 text-gray-200">기존 교번표</span>
+                  <span className="text-gray-400">→</span>
+                  <span className="px-2 py-1 rounded-md bg-sky-500/25 text-sky-200">{shortDate(NEXT_TABLE.start)} 첫차</span>
+                  <span className="text-gray-400">→</span>
+                  <span className="px-2 py-1 rounded-md bg-sky-500 text-white">새 교번표</span>
+                </div>
+                {bundledLoading && loadingVia === "next" && (
+                  <div className="mt-2.5 flex items-center gap-2 text-xs text-sky-200">
+                    <div className="w-3.5 h-3.5 border-2 border-sky-200/70 border-t-transparent rounded-full animate-spin" />
+                    {progressText()}
+                  </div>
+                )}
+              </button>
+            ) : RECENT_TABLE ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setBundledKind(RECENT_TABLE.key);
+                  topCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  setPulseTop(true);
+                  setTimeout(() => setPulseTop(false), 1600);
+                }}
+                className="w-full mb-5 p-4 rounded-xl bg-gray-800/60 border border-gray-600 text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">🔄</span>
+                  <span className="text-sm font-bold text-gray-100 flex-1">교번표가 바뀌었나요?</span>
+                  <span className="text-gray-400 text-lg">↑</span>
+                </div>
+                <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
+                  새 교번표는 {shortDate(RECENT_TABLE.start)}부터 이미 시행 중이에요. 위에서 <b>🆕 {shortDate(RECENT_TABLE.start)}부터</b>를 골라 시작하면 돼요.
+                </p>
+              </button>
+            ) : null}
 
             {/* 구분선 */}
             <div className="flex items-center gap-2 mb-4">
@@ -773,10 +906,19 @@ export default function SetupWizard({
         {/* ── Step 4: 오늘 교번 선택 ── */}
         {step === 4 && (
           <div>
-            <h2 className="text-lg font-bold mb-0.5">오늘 내 교번</h2>
+            <h2 className="text-lg font-bold mb-0.5">
+              {refIsToday ? "오늘 내 교번" : "새 교번 첫날 내 교번"}
+            </h2>
             <p className="text-xs text-gray-400 mb-4">
-              {todayStr()} 오늘 날짜 기준으로 내 교번을 선택하세요.
+              {refIsToday
+                ? `${todayStr()} 오늘 날짜 기준으로 내 교번을 선택하세요.`
+                : `새 교번이 시작하는 ${refLabel} 기준으로 그날 내 교번을 선택하세요.`}
             </p>
+            {!refIsToday && (
+              <div className="mb-4 p-2.5 rounded-lg bg-sky-900/30 border border-sky-500/40 text-[11px] text-sky-200 leading-relaxed">
+                📅 오늘 교번이 아니라 <b>{refLabel}</b> 새 교번표에 적힌 다이아예요. 이름을 고르면 계산된 다이아가 먼저 골라져요.
+              </div>
+            )}
 
             {/* ZIP 모드: 이름 먼저 선택 → 교번 자동 제안 */}
             {mode === "zip" && nameList.length > 0 && (
@@ -811,7 +953,7 @@ export default function SetupWizard({
 
             {/* 교번 그리드 선택 */}
             <label className="text-xs text-gray-400 mb-2 block">
-              오늘 교번 선택
+              {refIsToday ? "오늘 교번 선택" : `${refLabel} 교번 선택`}
               {myCode && (
                 <span className="ml-2 text-indigo-300 font-semibold">
                   현재: {displayCode(myCode)}
@@ -851,7 +993,9 @@ export default function SetupWizard({
             </div>
 
             <div className="text-[11px] text-gray-500 mb-4">
-              💡 헷갈리면 오늘 근무표에서 교번 번호를 확인하세요.
+              {refIsToday
+                ? "💡 헷갈리면 오늘 근무표에서 교번 번호를 확인하세요."
+                : `💡 헷갈리면 새 교번표에서 ${refLabel.replace(/^\d+년 /, "").replace(/ \(.\)$/, "")} 칸을 확인하세요.`}
               {mode === "zip" &&
                 myName &&
                 nameList.includes(myName) &&
