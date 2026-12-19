@@ -1236,7 +1236,7 @@ export async function fetchKoreanHolidaysDetailed(year) {
       const dates = (data?.dates || []).filter((d) =>
         /^\d{4}-\d{2}-\d{2}$/.test(d)
       );
-      if (dates.length) return { dates: dates.sort(), source: "kasi" };
+      if (dates.length) return { dates: dates.sort(), source: "kasi", names: data?.names || {} };
     }
   } catch (e) {
     console.warn("[holidays] 특일정보 API 실패", e);
@@ -1249,7 +1249,14 @@ export async function fetchKoreanHolidaysDetailed(year) {
     const dates = Object.keys(preset || {}).filter((d) =>
       /^\d{4}-\d{2}-\d{2}$/.test(d)
     );
-    if (dates.length) return { dates: dates.sort(), source: "official" };
+    // 값이 이름 배열(["설날"]) 또는 문자열이면 이름으로 씀
+    const names = {};
+    for (const d of dates) {
+      const v = preset[d];
+      const n = Array.isArray(v) ? v.join("·") : typeof v === "string" ? v : "";
+      if (n) names[d] = n;
+    }
+    if (dates.length) return { dates: dates.sort(), source: "official", names };
   } catch (e) {
     // RangeError = 아직 발표 안 된 연도, 그 외 = 네트워크 오류
     if (!(e instanceof RangeError))

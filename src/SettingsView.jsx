@@ -22,6 +22,7 @@ import {
   Stethoscope,
   Trash2,
 } from "lucide-react";
+import { saveHolidayNames } from "./holidays";
 import PasswordSettings from "./lock/PasswordSettings";
 import { randomPalette } from "./uiTheme";
 import { FONT_SCALES, FONTS, FONT_CATS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs, preloadFonts } from "./uiPrefs";
@@ -511,7 +512,8 @@ export default function SettingsView(props) {
       let thisYearSource = "";
       let added = 0;
       for (let y = thisYear - 1; y <= thisYear + 2; y++) {
-        const { dates, source } = await fetchKoreanHolidaysDetailed(y);
+        const { dates, source, names } = await fetchKoreanHolidaysDetailed(y);
+        if (names) saveHolidayNames(names);
         dates.forEach((d) => {
           if (!existing.has(d)) {
             existing.add(d);
@@ -612,7 +614,7 @@ export default function SettingsView(props) {
               <span className="val">{myName || "선택 안 함"}</span>
               <ChevronDown size={16} className="chev" />
               <select className="ovl" value={myName} onChange={(e) => setMyNameForDepot(selectedDepot, e.target.value)}>
-                {["", ...(nameList || [])].map((n) => (
+                {["", ...[...new Set((nameList || []).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"))].map((n) => (
                   <option key={n || "_empty"} value={n}>
                     {n || "(미선택)"}
                   </option>

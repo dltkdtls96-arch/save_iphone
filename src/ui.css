@@ -1351,3 +1351,6 @@ html[data-theme="dark"] .sh-seg button.on { background: color-mix(in srgb, var(-
 .nx-hold em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent-orange, #ff9f0a); }
 .nx-hold span { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: color-mix(in srgb, #30d158 18%, transparent); color: var(--text); text-decoration: none; }
 .nx-hold span:not(.call) { background: var(--cell-bg); }
+/* v2.29.5 홈 위 카드 칸 높이 고정 → 날짜 눌러도 달력 칸 크기 그대로 */
+.ui-topslot { display: flex; flex-direction: column; }
+.ui-topslot > * { flex: 1 1 auto; }

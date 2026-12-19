@@ -25,6 +25,7 @@ import { buildTemplates, applyOverride } from "./overrideEngine";
 import {
   KR_HOLIDAYS,
   HOLIDAY_DEFAULTS_VERSION,
+  saveHolidayNames,
   HOLIDAY_ADDED_BY_VERSION,
   mergeHolidayText,
 } from "./holidays";
@@ -1603,8 +1604,9 @@ export default function App() {
         const add = [];
         let thisYearSource = "";
         for (const yy of [y, y + 1]) {
-          const { dates, source } = await fetchKoreanHolidaysDetailed(yy);
+          const { dates, source, names } = await fetchKoreanHolidaysDetailed(yy);
           if (yy === y) thisYearSource = source;
+          if (names) saveHolidayNames(names);
           if (source === "kasi" || source === "official") add.push(...dates);
         }
         try {
@@ -2643,6 +2645,25 @@ export default function App() {
     vpH = vp.h;
   const calAreaRef = React.useRef(null);
   const [calAreaH, setCalAreaH] = useState(0);
+  const [topMax, setTopMax] = useState(0);
+  const topRO = React.useRef(null);
+  // 홈 위 카드 칸: 지금까지 본 가장 큰 높이로 고정 (날짜 바꿔도 달력 칸 그대로)
+  const topSlotRef = React.useCallback((el) => {
+    topRO.current?.disconnect();
+    topRO.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      setTopMax((m) => (h > m ? h : m));
+    });
+    ro.observe(el);
+    topRO.current = ro;
+  }, []);
+  useEffect(() => {
+    const reset = () => setTopMax(0);
+    window.addEventListener("resize", reset);
+    return () => window.removeEventListener("resize", reset);
+  }, []);
   const [shuttleOpen, setShuttleOpen] = useState(false);
   useLayoutEffect(() => {
     const el = calAreaRef.current;
@@ -2959,6 +2980,8 @@ export default function App() {
                 </button>
               </div>
             </div>
+            {/* 위 카드 칸 높이 고정: 날짜를 바꿔 카드가 달라져도 달력 칸 크기 그대로 */}
+            <div ref={topSlotRef} className="ui-topslot" style={{ minHeight: topMax || undefined }}>
             {(() => {
               const person = tempName || myName;
               const d0 = calHasSelection ? selectedDate : today;
@@ -3043,6 +3066,7 @@ export default function App() {
                 </button>
               );
             })()}
+            </div>
             <div className="ui-between" style={{ marginTop: 6, height: 38 }}>
               <div className="ui-row" style={{ gap: 0 }}>
                 <button className="ui-iconbtn" style={{ border: 0, boxShadow: "none", background: "transparent" }} aria-label="이전 달" onClick={() => slideMonth(-1)}>
@@ -3183,8 +3207,8 @@ export default function App() {
                               {d.getDate()}
                             </span>
                             <span className={"dia k-" + k}>{lab}</span>
-                            {showIn && <span className={"t" + (work ? "" : " ph")}>{work ? t.in : "\u00a0"}</span>}
-                            {showOut && <span className={"t t2" + (work ? "" : " ph")}>{work ? t.out : "\u00a0"}</span>}
+                            {work && showIn && <span className="t">{t.in}</span>}
+                            {work && showOut && <span className="t t2">{t.out}</span>}
                           </button>
                         );
                       })}
