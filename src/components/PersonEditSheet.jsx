@@ -42,6 +42,8 @@ export default function PersonEditSheet({
   codeKind,
   onApply,
   onResetToday,
+  initTab,
+  initScope,
 }) {
   const [tab, setTab] = React.useState("code");
   const [code, setCode] = React.useState("");
@@ -49,9 +51,9 @@ export default function PersonEditSheet({
   const [q, setQ] = React.useState("");
   React.useEffect(() => {
     if (open) {
-      setTab(hasTodayName && !hasTodayCode ? "name" : "code");
+      setTab(initTab || (hasTodayName && !hasTodayCode ? "name" : "code"));
       setCode("");
-      setScope("today");
+      setScope(initScope || "today");
       setQ(name || "");
     }
   }, [open, name]);

@@ -21,7 +21,33 @@ function isLight(col) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 170;
 }
 
-function Chip({ e, me, editMode, color, onTap }) {
+function Chip({ e, me, editMode, color, onTap, onLong }) {
+  // 꾹 누르기 → 바꾸기 메뉴 (손가락이 움직이면 취소 → 좌우 넘기기와 안 겹침)
+  const lp = React.useRef({ t: 0, fired: false, x: 0, y: 0 });
+  const lpH = onLong
+    ? {
+        onTouchStart: (ev) => {
+          const t0 = ev.touches?.[0];
+          lp.current.fired = false;
+          lp.current.x = t0?.clientX || 0;
+          lp.current.y = t0?.clientY || 0;
+          clearTimeout(lp.current.t);
+          lp.current.t = setTimeout(() => {
+            lp.current.fired = true;
+            try {
+              navigator.vibrate?.(12);
+            } catch {}
+            onLong(e);
+          }, 450);
+        },
+        onTouchMove: (ev) => {
+          const t0 = ev.touches?.[0];
+          if (Math.abs((t0?.clientX || 0) - lp.current.x) > 8 || Math.abs((t0?.clientY || 0) - lp.current.y) > 8) clearTimeout(lp.current.t);
+        },
+        onTouchEnd: () => clearTimeout(lp.current.t),
+        onContextMenu: (ev) => ev.preventDefault(),
+      }
+    : {};
   const cls =
     "ui-rchip" +
     (me ? " me" : "") +
@@ -31,7 +57,14 @@ function Chip({ e, me, editMode, color, onTap }) {
     <button
       className={cls}
       style={color ? { "--hl": color } : undefined}
-      onClick={(ev) => onTap?.(e, ev)}
+      {...lpH}
+      onClick={(ev) => {
+        if (lp.current.fired) {
+          lp.current.fired = false;
+          return;
+        }
+        onTap?.(e, ev);
+      }}
       aria-label={`${e.shownName} ${e.label}`}
     >
       {(e.overridden || e.nameOv) && <span className="dot" />}
@@ -168,7 +201,7 @@ function useFit(ref, secs, deps) {
   }, deps);
 }
 
-export default function RosterBoard({ entries, grouped, bySurname, editMode, myName, highlightMap, onTap, swipe, short }) {
+export default function RosterBoard({ entries, grouped, bySurname, editMode, myName, highlightMap, onTap, onLong, swipe, short }) {
   const fitRef = React.useRef(null);
   // 이름순: 성(첫 글자)별로 묶어서 가나다순
   const surnameGroups = React.useMemo(() => {
@@ -198,7 +231,7 @@ export default function RosterBoard({ entries, grouped, bySurname, editMode, myN
             <small>{list.length}명</small>
           </div>
           {list.map((e) => (
-            <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
+            <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} onLong={onLong} />
           ))}
         </React.Fragment>
       ))}
@@ -226,7 +259,7 @@ export default function RosterBoard({ entries, grouped, bySurname, editMode, myN
           </h2>
           <div className="ui-rgrid">
             {list.map((e) => (
-              <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
+              <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} onLong={onLong} />
             ))}
           </div>
         </section>
@@ -235,7 +268,7 @@ export default function RosterBoard({ entries, grouped, bySurname, editMode, myN
   ) : (
     <div className="ui-rgrid" style={{ marginTop: 10 }}>
       {entries.map((e) => (
-        <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} />
+        <Chip key={e.name} e={e} me={e.name === myName} editMode={editMode} color={highlightMap?.[e.name]} onTap={onTap} onLong={onLong} />
       ))}
     </div>
   );

@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { saveHolidayNames } from "./holidays";
+import { HolidayPage, PeoplePage, HighlightPage, ScalePage } from "./components/SettingsPages";
 import PasswordSettings from "./lock/PasswordSettings";
 import { randomPalette } from "./uiTheme";
 import { FONT_SCALES, FONTS, FONT_CATS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs, preloadFonts } from "./uiPrefs";
@@ -163,6 +164,7 @@ export default function SettingsView(props) {
     setCommonMap,
     peopleRows,
     onRenamePerson,
+    routePreview,
   } = props;
 
   const palette = [
@@ -489,6 +491,189 @@ export default function SettingsView(props) {
     cancelEdit();
   };
 
+  const saveEdit = async (idx_, field_, val_) => {
+    if (idx_ == null || idx_ < 0 || !field_) return;
+    const newVal = String(val_ ?? "").trim();
+    const oldRow = peopleRows?.[idx_];
+
+    const norm = (s) =>
+      String(s || "")
+        .replace(/\s+/g, "")
+        .toLowerCase();
+
+    if (field_ === "name") {
+      const oldName = oldRow?.name || "";
+      if (!newVal || newVal === oldName) {
+        cancelEdit();
+        return;
+      }
+
+      const key = DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot;
+      const common = commonMap?.[key];
+      if (!common?.names?.length) {
+        cancelEdit();
+        return;
+      }
+
+      const newKey = norm(newVal);
+      const oldKey = norm(oldName);
+
+      if (newKey === oldKey) {
+        const newNames = [...common.names];
+        newNames[idx_] = newVal;
+        const nextMap = { ...commonMap, [key]: { ...common, names: newNames } };
+        setCommonMap?.(nextMap);
+        try {
+          await saveCommonDataToDB(nextMap);
+        } catch {}
+        try {
+          const lines = (currentTableText || "").split(/\r?\n/);
+          if (lines.length > idx_ + 1) {
+            const cols = lines[idx_ + 1].split("\t");
+            if (cols.length >= 2) {
+              cols[1] = newVal;
+              lines[idx_ + 1] = cols.join("\t");
+              setTablesByDepot?.((prev) => ({
+                ...(prev || {}),
+                [selectedDepot]: lines.join("\n"),
+              }));
+            }
+          }
+        } catch {}
+        cancelEdit();
+        return;
+      }
+
+      const swapCandidates = common.names
+        .map((n, i) => ({ n, i }))
+        .filter((x) => norm(x.n) === newKey && x.i !== idx_);
+
+      if (swapCandidates.length > 1) {
+        alert(
+          `"${newVal}" 이름을 가진 사람이 여러 명 있습니다.\n자리 교환 대상을 특정할 수 없습니다.`
+        );
+        cancelEdit();
+        return;
+      }
+
+      if (swapCandidates.length === 1) {
+        const swapIdx = swapCandidates[0].i;
+        const swapName = common.names[swapIdx];
+        const ok = window.confirm(
+          `"${newVal}" 은(는) 이미 다른 자리에 있는 사람입니다.\n\n` +
+            `"${oldName}" ↔ "${swapName}" 두 사람의 자리를 서로 바꾸시겠습니까?\n\n` +
+            `교번도 함께 바뀝니다.`
+        );
+        if (!ok) {
+          cancelEdit();
+          return;
+        }
+
+        const newNames = [...common.names];
+        newNames[idx_] = swapName;
+        newNames[swapIdx] = oldName;
+
+        const oldPhones = common.phones || [];
+        const newPhones = [...oldPhones];
+        if (oldPhones.length === common.names.length) {
+          newPhones[idx_] = oldPhones[swapIdx] || "";
+          newPhones[swapIdx] = oldPhones[idx_] || "";
+        }
+
+        const nextMap = {
+          ...commonMap,
+          [key]: { ...common, names: newNames, phones: newPhones },
+        };
+        setCommonMap?.(nextMap);
+        try {
+          await saveCommonDataToDB(nextMap);
+        } catch {}
+
+        try {
+          const lines = (currentTableText || "").split(/\r?\n/);
+          const aLine = idx_ + 1;
+          const bLine = swapIdx + 1;
+          if (lines.length > Math.max(aLine, bLine)) {
+            const aCols = lines[aLine].split("\t");
+            const bCols = lines[bLine].split("\t");
+            if (aCols.length >= 2 && bCols.length >= 2) {
+              const tmp = aCols[1];
+              aCols[1] = bCols[1];
+              bCols[1] = tmp;
+              lines[aLine] = aCols.join("\t");
+              lines[bLine] = bCols.join("\t");
+              setTablesByDepot?.((prev) => ({
+                ...(prev || {}),
+                [selectedDepot]: lines.join("\n"),
+              }));
+            }
+          }
+        } catch {}
+
+        cancelEdit();
+        return;
+      }
+
+      // 단순 개명 — App 쪽 함수로 처리해서 일일 변경·강조색·그룹·내 이름까지
+      // 함께 새 이름으로 옮긴다 (예전엔 이름만 바뀌고 일일 변경이 끊겼음)
+      const sameOld = common.names.filter((n) => norm(n) === oldKey).length;
+      if (onRenamePerson && oldName.trim() && sameOld === 1) {
+        await onRenamePerson(oldName, newVal);
+      } else {
+        const newNames = [...common.names];
+        newNames[idx_] = newVal;
+        const nextMap = { ...commonMap, [key]: { ...common, names: newNames } };
+        setCommonMap?.(nextMap);
+        try {
+          await saveCommonDataToDB(nextMap);
+        } catch {}
+        if (myName === oldName) setMyNameForDepot?.(selectedDepot, newVal);
+      }
+    }
+
+    if (field_ === "phone") {
+      const oldPhone = oldRow?.phone || "";
+      if (newVal === oldPhone) {
+        cancelEdit();
+        return;
+      }
+
+      const key = DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot;
+      if (commonMap?.[key]) {
+        const len = commonMap[key].names?.length || 0;
+        const newPhones = Array.isArray(commonMap[key].phones)
+          ? [...commonMap[key].phones]
+          : new Array(len).fill("");
+        while (newPhones.length < len) newPhones.push("");
+        newPhones[idx_] = newVal;
+        const nextMap = {
+          ...commonMap,
+          [key]: { ...commonMap[key], phones: newPhones },
+        };
+        setCommonMap?.(nextMap);
+        try {
+          await saveCommonDataToDB(nextMap);
+        } catch {}
+      }
+    }
+
+    cancelEdit();
+  };
+
+  const saveRef = React.useRef(null);
+  saveRef.current = saveEdit;
+  // 인원 편집 시트 저장: 번호 먼저 → 화면이 새 데이터로 바뀐 뒤 이름
+  const savePerson = async (idx, name, phone) => {
+    const row = peopleRows?.[idx];
+    const nameCh = String(name || "").trim() && String(name).trim() !== String(row?.name || "");
+    const phoneCh = String(phone || "").trim() !== String(row?.phone || "").trim();
+    if (phoneCh) await saveRef.current(idx, "phone", phone);
+    if (nameCh) {
+      if (phoneCh) await new Promise((r) => setTimeout(r, 120));
+      await saveRef.current(idx, "name", name);
+    }
+  };
+
   const autoLoadKoreanHolidays = async () => {
     setHolidayLoading(true);
     setHolidayMsg("");
@@ -511,6 +696,7 @@ export default function SettingsView(props) {
       const extras = [];
       let thisYearSource = "";
       let added = 0;
+      const addedList = [];
       for (let y = thisYear - 1; y <= thisYear + 2; y++) {
         const { dates, source, names } = await fetchKoreanHolidaysDetailed(y);
         if (names) saveHolidayNames(names);
@@ -518,6 +704,7 @@ export default function SettingsView(props) {
           if (!existing.has(d)) {
             existing.add(d);
             added++;
+            addedList.push(d);
           }
         });
         parts.push(`${y} ${SRC[source] || source}`);
@@ -531,6 +718,10 @@ export default function SettingsView(props) {
         }
       }
       setHolidaysText([...existing].sort().join("\n"));
+      try {
+        const prevA = JSON.parse(localStorage.getItem("holidayAutoAdded") || "[]");
+        localStorage.setItem("holidayAutoAdded", JSON.stringify([...new Set([...prevA, ...addedList])].sort()));
+      } catch {}
       try {
         localStorage.setItem(
           "holidaySyncInfo",
@@ -680,482 +871,25 @@ export default function SettingsView(props) {
           </div>
           <div className="ui-subbody">
             {page === "people" && (
-              <>
-            {/* ─── 인원 편집 ─── */}
-            <div className="mt-5 p-4 rounded-2xl bg-gray-900/60 border border-gray-700/40">
-              <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-                <label className="text-sm font-semibold text-gray-200 flex items-center gap-1">
-                  <Edit3 className="w-3.5 h-3.5" />
-                  인원 편집 ({selectedDepot})
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-gray-400">
-                    {peopleRows?.length || 0}명
-                  </span>
-                  <button
-                    onClick={() => {
-                      setPersonSortMode((m) =>
-                        m === "seq" ? "dia" : m === "dia" ? "name" : "seq"
-                      );
-                      cancelEdit();
-                    }}
-                    className="px-3 py-1 rounded-lg text-[11px] font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition"
-                    title="정렬 방식 변경"
-                  >
-                    {personSortMode === "seq"
-                      ? "순번 ↓"
-                      : personSortMode === "dia"
-                      ? "DIA ↓"
-                      : "이름 ↓"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setEditModeOn((v) => !v);
-                      cancelEdit();
-                    }}
-                    className={
-                      "px-3 py-1 rounded-lg text-[11px] font-semibold transition " +
-                      (editModeOn
-                        ? "bg-amber-500 hover:bg-amber-400 text-gray-900"
-                        : "bg-indigo-600 hover:bg-indigo-500 text-white")
-                    }
-                  >
-                    {editModeOn ? "✓ 수정 완료" : "✏️ 수정 모드"}
-                  </button>
-                </div>
-              </div>
-              <p className="text-[11px] text-gray-400 mb-2 leading-relaxed">
-                {editModeOn ? (
-                  <span className="text-amber-300">
-                    🔧 수정 모드 — 이름/전화번호를 눌러 변경하세요. 입력 후{" "}
-                    <b>Enter 또는 ✓</b> 로 저장. 이미 존재하는 이름이면{" "}
-                    <b>자리 교환(스왑)</b>, 새 이름이면 <b>단순 개명</b>됩니다.
-                  </span>
-                ) : (
-                  <>인사이동·오타 수정·전화번호 추가 시 "수정 모드"를 켜세요.</>
-                )}
-              </p>
-
-              {/* 안심 전화번호 자동 매칭 */}
-              {selectedDepot === "안심" && (
-                <div className="mb-3 p-2.5 rounded-lg bg-emerald-900/30 border border-emerald-500/30">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-[11px] text-emerald-200">
-                      📞 안심 전화번호 일괄 등록
-                      <span className="text-[10px] text-emerald-300/70 ml-1">
-                        (내장 명단 91명)
-                      </span>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => autoFillAnsimPhones(false)}
-                        className="px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white"
-                        title="비어있는 사람만 채우기"
-                      >
-                        빈 칸만 채우기
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => autoFillAnsimPhones(true)}
-                        className="px-2.5 py-1 rounded text-[11px] font-semibold bg-amber-600 hover:bg-amber-500 text-white"
-                        title="기존 번호도 모두 덮어쓰기"
-                      >
-                        전체 덮어쓰기
-                      </button>
-                    </div>
-                  </div>
-                  {autoFillMsg && (
-                    <div className="mt-2 text-[11px] text-emerald-100 leading-relaxed">
-                      {autoFillMsg}
-                    </div>
-                  )}
-                  <div className="mt-1 text-[10px] text-emerald-400/70 leading-relaxed">
-                    명단에 없는 사람은 수정 모드에서 직접 입력하세요.
-                  </div>
-                </div>
-              )}
-
-              {(peopleRows?.length || 0) > 0 && (
-                <div className="grid grid-cols-[24px_42px_minmax(56px,1fr)_minmax(0,1.4fr)] gap-2 px-1.5 pb-1 text-[10px] text-gray-500 border-b border-gray-700/50">
-                  <span className="text-right">#</span>
-                  <span>교번</span>
-                  <span>이름</span>
-                  <span>전화번호</span>
-                </div>
-              )}
-
-              <div className="max-h-[360px] overflow-y-auto pr-1 space-y-0.5 mt-1">
-                {sortedPeople.map(({ row, origIdx }) => {
-                  const i = origIdx;
-                  const editingName =
-                    editModeOn && editingIdx === i && editField === "name";
-                  const editingPhone =
-                    editModeOn && editingIdx === i && editField === "phone";
-                  const anyEditing = editingName || editingPhone;
-
-                  const diaLabel =
-                    row?.dia == null
-                      ? "-"
-                      : typeof row.dia === "number"
-                      ? String(row.dia)
-                      : String(row.dia);
-
-                  let diaColor = "text-gray-300";
-                  const diaStr = String(row?.dia || "").replace(/\s/g, "");
-                  if (typeof row?.dia === "string") {
-                    if (diaStr.startsWith("휴") || diaStr.includes("비"))
-                      diaColor = "text-gray-400";
-                    else if (diaStr.endsWith("~")) diaColor = "text-gray-400";
-                    else if (diaStr.startsWith("대")) {
-                      const outEmpty = !row?.weekday?.out;
-                      diaColor = outEmpty ? "text-sky-300" : "text-purple-300";
-                    } else if (diaStr === "야") diaColor = "text-sky-300";
-                    else if (diaStr === "주") diaColor = "text-yellow-300";
-                  } else if (typeof row?.dia === "number") {
-                    const outEmpty = !row?.weekday?.out;
-                    const inEmpty = !row?.weekday?.in;
-                    if (inEmpty && !outEmpty) diaColor = "text-gray-400";
-                    else if (outEmpty) diaColor = "text-sky-300";
-                    else diaColor = "text-yellow-300";
-                  }
-
-                  return (
-                    <div
-                      key={`${row.name}-${i}`}
-                      className={
-                        "grid grid-cols-[24px_42px_minmax(56px,1fr)_minmax(0,1.4fr)] gap-2 items-center p-2 rounded-md transition text-xs " +
-                        (anyEditing
-                          ? "bg-amber-900/30 ring-1 ring-amber-500/50"
-                          : editModeOn
-                          ? "bg-gray-800/60 hover:bg-gray-700/60"
-                          : "bg-gray-800/60")
-                      }
-                    >
-                      <span className="text-[10px] text-gray-500 text-right">
-                        {i + 1}
-                      </span>
-                      <span className={`text-sm font-bold ${diaColor}`}>
-                        {diaLabel}
-                      </span>
-
-                      {editingName ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            autoFocus
-                            className="flex-1 min-w-0 bg-gray-700 rounded px-1.5 py-0.5 text-xs text-gray-100 outline-none focus:ring-1 focus:ring-amber-400"
-                            value={editValue}
-                            onChange={(e) => setEditValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (
-                                e.key === "Enter" &&
-                                !e.nativeEvent.isComposing
-                              )
-                                commitEdit();
-                              if (e.key === "Escape") cancelEdit();
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.preventDefault()}
-                            onClick={commitEdit}
-                            className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold"
-                          >
-                            ✓
-                          </button>
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.preventDefault()}
-                            onClick={cancelEdit}
-                            className="px-1.5 py-0.5 rounded bg-gray-600 text-gray-100 text-[10px]"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ) : (
-                        <span
-                          className={
-                            "truncate text-gray-100 " +
-                            (editModeOn
-                              ? "cursor-pointer hover:text-amber-300"
-                              : "")
-                          }
-                          onClick={() => {
-                            if (editModeOn) beginEdit(i, "name", row.name);
-                          }}
-                        >
-                          {row.name || (
-                            <span className="text-gray-500">(빈칸)</span>
-                          )}
-                        </span>
-                      )}
-
-                      {editingPhone ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            autoFocus
-                            type="tel"
-                            className="flex-1 min-w-0 bg-gray-700 rounded px-1.5 py-0.5 text-[11px] text-gray-100 outline-none focus:ring-1 focus:ring-amber-400"
-                            placeholder="010-..."
-                            value={editValue}
-                            onChange={(e) => setEditValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") commitEdit();
-                              if (e.key === "Escape") cancelEdit();
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.preventDefault()}
-                            onClick={commitEdit}
-                            className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold"
-                          >
-                            ✓
-                          </button>
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.preventDefault()}
-                            onClick={cancelEdit}
-                            className="px-1.5 py-0.5 rounded bg-gray-600 text-gray-100 text-[10px]"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ) : (
-                        <span
-                          className={
-                            "truncate text-[11px] " +
-                            (row.phone ? "text-emerald-300" : "text-gray-500") +
-                            (editModeOn
-                              ? " cursor-pointer hover:text-amber-300"
-                              : "")
-                          }
-                          onClick={() => {
-                            if (editModeOn)
-                              beginEdit(i, "phone", row.phone || "");
-                          }}
-                        >
-                          {row.phone || (editModeOn ? "＋추가" : "—")}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-                {(peopleRows?.length || 0) === 0 && (
-                  <div className="text-xs text-gray-500 py-4 text-center">
-                    먼저 설정 마법사를 실행해 데이터를 등록하세요.
-                  </div>
-                )}
-              </div>
-            </div>
-
-              </>
+              <PeoplePage rows={peopleRows} depot={selectedDepot} onSave={savePerson} onAutoFill={autoFillAnsimPhones} autoFillMsg={autoFillMsg} />
             )}
             {page === "holiday" && (
-              <>
-            {/* 공휴일 관리 */}
-            <div className="mt-5 p-4 rounded-2xl bg-gray-900/60 shadow-inner border border-gray-700/40 text-sm">
-              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                <label className="font-semibold text-gray-200">
-                  공휴일 관리
-                </label>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    onClick={autoLoadKoreanHolidays}
-                    disabled={holidayLoading}
-                    className="px-2 py-1 rounded-lg bg-green-600 hover:bg-green-500 disabled:bg-gray-700 text-[11px] text-white flex items-center gap-1"
-                  >
-                    {holidayLoading ? (
-                      <>
-                        <div className="w-3 h-3 border-2 border-white/60 border-t-transparent rounded-full animate-spin" />
-                        로딩중
-                      </>
-                    ) : (
-                      <>
-                        <Globe className="w-3 h-3" />
-                        🇰🇷 자동 등록
-                      </>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => setHolidaysText("")}
-                    className="px-2 py-1 rounded-lg bg-gray-700 hover:bg-gray-600 text-[11px] text-gray-100"
-                  >
-                    초기화
-                  </button>
-                </div>
-              </div>
-
-              {holidayMsg && (
-                <div className="mb-3 p-2 rounded-lg bg-gray-800/80 text-[11px] text-gray-200 whitespace-pre-line">
-                  {holidayMsg}
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 mb-3">
-                <input
-                  type="date"
-                  className="flex-1 bg-gray-700 rounded-xl px-3 py-1.5 text-sm text-gray-100 focus:ring-2 focus:ring-cyan-500 outline-none"
-                  value={newHolidayDate || ""}
-                  onChange={(e) => setNewHolidayDate(e.target.value)}
-                />
-                <button
-                  onClick={() => {
-                    if (!newHolidayDate) return;
-                    const merged = normalizeHolidays(
-                      [holidaysText, newHolidayDate].filter(Boolean).join("\n")
-                    );
-                    setHolidaysText(merged);
-                    setNewHolidayDate("");
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs text-white"
-                >
-                  수동추가
-                </button>
-              </div>
-              <textarea
-                className="w-full bg-gray-800 rounded-xl p-2 h-28 text-sm text-gray-100 font-mono leading-5 whitespace-pre resize-none"
-                placeholder={"2025-01-01\n2025-02-10\n2025-03-01"}
-                value={holidaysText}
-                onChange={(e) => setHolidaysText(e.target.value)}
-                onBlur={(e) =>
-                  setHolidaysText(normalizeHolidays(e.target.value))
-                }
-              />
-              <HolidaySourceInfo />
-              <div className="text-xs text-gray-400 mt-2 leading-relaxed">
-                • <span className="text-green-300">🇰🇷 자동 등록</span> → 한국
-                공휴일(한국천문연구원 특일정보 기준, 설·추석·대체·임시공휴일 포함)을 가져와 병합. 앱을 열 때도 1주일마다 자동 확인
-                <br />
-                • 쉼표(,) 또는 줄바꿈으로 수동 입력 가능
-                <br />• 일요일은 자동으로 '휴일' 처리됨
-              </div>
-            </div>
-              </>
+              <HolidayPage holidaysText={holidaysText} setHolidaysText={setHolidaysText} onCheckNow={autoLoadKoreanHolidays} loading={holidayLoading} msg={holidayMsg} />
             )}
             {page === "look" && <TextPrefsCard theme={theme} />}
             {page === "scale" && (
-              <>
-            {/* 행로표 이미지 배율 */}
-            <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
-              <div className="font-semibold mb-2">
-                행로표 배율 ({selectedDepot || "소속 미선택"})
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <input
-                  type="range"
-                  min={1}
-                  max={2}
-                  step={0.1}
-                  value={routeScaleByDepot?.[selectedDepot] ?? 1}
-                  onChange={(e) =>
-                    setRouteScaleForDepot?.(
-                      selectedDepot,
-                      Math.min(2, Math.max(1, parseFloat(e.target.value) || 1))
-                    )
-                  }
-                  className="flex-1 min-w-[120px]"
-                />
-                <span className="font-semibold tabular-nums w-12 text-right">
-                  {(routeScaleByDepot?.[selectedDepot] ?? 1).toFixed(1)}x
-                </span>
-              </div>
-              <div className="flex gap-1 mt-2 flex-wrap">
-                {[1, 1.2, 1.5, 1.8, 2].map((v) => (
-                  <button
-                    key={v}
-                    className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs"
-                    onClick={() => setRouteScaleForDepot?.(selectedDepot, v)}
-                  >
-                    {v}x
-                  </button>
-                ))}
-                <button
-                  className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs ml-auto"
-                  onClick={() => {
-                    const val = routeScaleByDepot?.[selectedDepot] ?? 1;
-                    for (const d of DEPOTS) setRouteScaleForDepot?.(d, val);
-                  }}
-                >
-                  모든 소속에 적용
-                </button>
-              </div>
-            </div>
-
-              </>
+              <ScalePage
+                depot={selectedDepot || "소속 미선택"}
+                value={routeScaleByDepot?.[selectedDepot] ?? 1}
+                onChange={(v) => setRouteScaleForDepot?.(selectedDepot, v)}
+                onApplyAll={(v) => {
+                  for (const d of DEPOTS) setRouteScaleForDepot?.(d, v);
+                }}
+                preview={routePreview}
+              />
             )}
             {page === "highlight" && (
-              <>
-            {/* 강조 색상 */}
-            <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
-              <div className="font-semibold mb-2">특정 사람 강조 색상</div>
-              <div className="space-y-2 max-h-[360px] overflow-auto pr-1">
-                {[...(nameList || [])]
-                  .sort((a, b) => String(a).localeCompare(String(b), "ko"))
-                  .map((n) => {
-                    const current = highlightMap?.[n];
-                    return (
-                      <div
-                        key={n}
-                        className="p-2.5 rounded-xl bg-gray-800/60 border border-gray-700/40 transition-all hover:bg-gray-700/80"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-gray-200 truncate w-20">
-                              {n}
-                            </span>
-                            {current && (
-                              <>
-                                <span
-                                  className="inline-block w-3 h-3 rounded-full ring-1 ring-gray-500"
-                                  style={{ backgroundColor: current }}
-                                />
-                                <span className="text-[11px] text-gray-400">
-                                  {current}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <button
-                            onClick={() =>
-                              setHighlightMap((prev) => {
-                                const next = { ...(prev || {}) };
-                                delete next[n];
-                                return next;
-                              })
-                            }
-                            className="px-2 h-6 rounded text-[11px] bg-gray-700 hover:bg-gray-600 transition-colors"
-                          >
-                            해제
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {palette.map((c) => (
-                            <button
-                              key={c}
-                              onClick={() =>
-                                setHighlightMap((prev) => ({
-                                  ...(prev || {}),
-                                  [n]: c,
-                                }))
-                              }
-                              className={
-                                "w-6 h-6 rounded-md ring-1 ring-gray-600 transition-transform hover:ring-white " +
-                                (current === c
-                                  ? "outline outline-2 outline-white scale-110"
-                                  : "")
-                              }
-                              style={{ backgroundColor: c }}
-                              title={c}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-              </>
+              <HighlightPage highlightMap={highlightMap} setHighlightMap={setHighlightMap} nameList={nameList} myName={myName} rows={peopleRows} />
             )}
             {page === "tsv" && (
               <>

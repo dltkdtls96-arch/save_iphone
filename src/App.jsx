@@ -31,6 +31,7 @@ import {
 } from "./holidays";
 import PersonEditSheet from "./components/PersonEditSheet";
 import DutySheet from "./components/DutySheet";
+import { PersonActionSheet, SwapSheet } from "./components/PersonActionSheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import NameGroups from "./components/ui/NameGroups";
@@ -437,6 +438,29 @@ function buildNameIndexMap(rows) {
 //  교대/교대(외) (TSV 기반) 는 dia 가 "주"/"야"/"비"/"휴" 라벨이라
 //  아래 라벨 분기에서 먼저 처리됨 — worktime 자동 판정 대상 아님.
 // ─────────────────────────────────────────────
+function dutyOptionsOf(peopleRows) {
+  const set = new Set(["비번", "휴", "교육", "휴가"]);
+  peopleRows.forEach((r) => {
+    const d = r?.dia;
+    if (typeof d === "number") set.add(`${d}D`);
+    else if (typeof d === "string") {
+      const clean = d.replace(/\s+/g, "");
+      if (/^대\d+$/i.test(clean)) set.add(clean);
+      if (/^대기\d+$/i.test(clean)) set.add(clean);
+      else if (clean === "비") set.add("비번");
+      else if (["주", "야", "휴", "비번"].includes(clean)) set.add(clean);
+    }
+  });
+  const orderKey = (v) => {
+    if (/^\d+D$/.test(v)) return parseInt(v);
+    if (/^대\d+$/.test(v)) return 100 + parseInt(v.replace(/\D/g, ""));
+    if (/^대기\d+$/i.test(v)) return 200 + parseInt(v.replace(/\D/g, ""));
+    const fixed = { 비번: 1000, 휴: 1001, 주: 1002, 야: 1003 };
+    return fixed[v] ?? 9999;
+  };
+  return Array.from(set).sort((a, b) => orderKey(a) - orderKey(b));
+}
+
 function getDaySrc(row, date, holidaySet) {
   const tType = getDayType(date, holidaySet);
   const src =
@@ -798,6 +822,8 @@ export default function App() {
   const [homeDepot, setHomeDepot] = useState("안심");
 
   const [overridesByDepot, setOverridesByDepot] = useState({});
+  const [paSheet, setPaSheet] = useState({ open: false });
+  const [swapSheet, setSwapSheet] = useState({ open: false });
   const [dutyModal, setDutyModal] = useState({
     open: false,
     date: null,
@@ -1309,28 +1335,7 @@ export default function App() {
     [peopleRows]
   );
 
-  const DUTY_OPTIONS = React.useMemo(() => {
-    const set = new Set(["비번", "휴", "교육", "휴가"]);
-    peopleRows.forEach((r) => {
-      const d = r?.dia;
-      if (typeof d === "number") set.add(`${d}D`);
-      else if (typeof d === "string") {
-        const clean = d.replace(/\s+/g, "");
-        if (/^대\d+$/i.test(clean)) set.add(clean);
-        if (/^대기\d+$/i.test(clean)) set.add(clean);
-        else if (clean === "비") set.add("비번");
-        else if (["주", "야", "휴", "비번"].includes(clean)) set.add(clean);
-      }
-    });
-    const orderKey = (v) => {
-      if (/^\d+D$/.test(v)) return parseInt(v);
-      if (/^대\d+$/.test(v)) return 100 + parseInt(v.replace(/\D/g, ""));
-      if (/^대기\d+$/i.test(v)) return 200 + parseInt(v.replace(/\D/g, ""));
-      const fixed = { 비번: 1000, 휴: 1001, 주: 1002, 야: 1003 };
-      return fixed[v] ?? 9999;
-    };
-    return Array.from(set).sort((a, b) => orderKey(a) - orderKey(b));
-  }, [peopleRows]);
+  const DUTY_OPTIONS = React.useMemo(() => dutyOptionsOf(peopleRows), [peopleRows]);
 
   const [myNameMap, setMyNameMap] = useState({
     안심: "",
@@ -1596,8 +1601,10 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
+        // 자동 등록 꺼져 있으면 안 함 · 켜져 있으면 하루 한 번
+        if (localStorage.getItem("holidayAuto") === "0") return;
         const last = Number(localStorage.getItem("holidaySyncAt")) || 0;
-        if (Date.now() - last < 7 * 86400000) return;
+        if (Date.now() - last < 20 * 3600000) return;
         if (typeof navigator !== "undefined" && navigator.onLine === false)
           return;
         const y = new Date().getFullYear();
@@ -1624,8 +1631,13 @@ export default function App() {
         } catch {}
         const seenSet = new Set(seen);
         const fresh = add.filter((d) => !seenSet.has(d));
-        if (fresh.length)
+        if (fresh.length) {
           setHolidaysText((prev) => mergeHolidayText(prev, fresh));
+          try {
+            const prevA = JSON.parse(localStorage.getItem("holidayAutoAdded") || "[]");
+            localStorage.setItem("holidayAutoAdded", JSON.stringify([...new Set([...prevA, ...fresh])].sort()));
+          } catch {}
+        }
         add.forEach((d) => seenSet.add(d));
         localStorage.setItem(
           "holidaySyncSeen",
@@ -2593,7 +2605,7 @@ export default function App() {
   }, [currentCommonData, selectedDate, anchorDate, seatShift]);
 
   // 수정모드 셀 탭 → PersonEditModal 열기 (override 정보 함께 전달)
-  function openPersonEditModal(name, row) {
+  function openPersonEditModal(name, row, opts = {}) {
     const iso = fmt(stripTime(new Date(selectedDate)));
     const hasTodayCode = !!overridesByDepot?.[selectedDepot]?.[iso]?.[name];
     const hasTodayName = !!nameOverridesByDepot?.[selectedDepot]?.[iso]?.[name];
@@ -2604,6 +2616,8 @@ export default function App() {
     const currentCode = tsvDiaToRouteCode(row?.dia);
     setPersonEditModal({
       open: true,
+      initTab: opts.tab || null,
+      initScope: opts.scope || null,
       oldName: name,
       oldCode: currentCode,
       baseName: name,
@@ -3389,6 +3403,7 @@ export default function App() {
                         highlightMap={highlightMap}
                         short={short}
                         onTap={tapA}
+                        onLong={(e) => setPaSheet({ open: true, name: e.name, row: e.row, label: e.label, kind: e.kind, date: stripTime(new Date(selectedDate)) })}
                       />
                     );
                     return (
@@ -3630,6 +3645,7 @@ export default function App() {
               overridesByDepot,
               setRouteTargetName,
               setSelectedTab,
+              onCellLongPress: (name, depot, d) => setDutyModal({ open: true, date: stripTime(d), name, depot }),
             }}
           />
         )}
@@ -3706,6 +3722,26 @@ export default function App() {
                 commonMap,
                 setCommonMap,
                 peopleRows,
+                routePreview: (sc) => {
+                  const r = myName ? rowAtDateForNameWithOverride(myName, today) : null;
+                  const code = tsvDiaToRouteCode(r?.dia);
+                  if (!currentCommonData || !code) return null;
+                  return (
+                    <div className="sc-box">
+                      <RouteImageView
+                        paths={currentPaths}
+                        common={currentCommonData}
+                        depot={selectedDepot}
+                        code={code}
+                        dateStr={fmt(today)}
+                        holidaySet={holidaySet}
+                        busImageSrc={defaultBusMap[selectedDepot]}
+                        scale={sc}
+                        onScaleChange={(v) => setRouteScaleForDepot(selectedDepot, v)}
+                      />
+                    </div>
+                  );
+                },
               }}
             />
           </React.Suspense>
@@ -3836,37 +3872,138 @@ export default function App() {
           )}
         />
       </BottomSheet>
-      <DutySheet
-        open={dutyModal.open}
-        date={dutyModal.date}
-        name={dutyModal.name}
-        options={DUTY_OPTIONS}
-        kindOf={codeKind}
-        currentLabel={(() => {
-          if (!dutyModal.open || !dutyModal.date) return "";
-          const r = rowAtDateForNameWithOverride(dutyModal.name, dutyModal.date);
+      {(() => {
+        // 전체 › 사람 꾹 → 바꾸기 메뉴 · 맞바꾸기
+        const labelAt = (n, d) => {
+          const r = rowAtDateForNameWithOverride(n, d);
+          const label = r?.dia == null ? "" : typeof r.dia === "number" ? `${r.dia}D` : String(r.dia).replace(/\s+/g, "");
+          return { label, kind: codeKind(label), over: hasOverride(selectedDepot, d, n) };
+        };
+        const baseLabel = (n, d) => {
+          const r = rowAtDateForName(n, d);
+          return r?.dia == null ? "" : typeof r.dia === "number" ? `${r.dia}D` : String(r.dia).replace(/\s+/g, "");
+        };
+        const monthCount = (() => {
+          if (!paSheet.open || !paSheet.date) return 0;
+          const pre = fmt(paSheet.date).slice(0, 7);
+          const m = overridesByDepot?.[selectedDepot] || {};
+          return Object.keys(m).filter((iso) => iso.startsWith(pre) && m[iso]?.[paSheet.name] != null).length;
+        })();
+        const swapPeople = swapSheet.open
+          ? (nameList || []).map((n) => ({ name: n, ...labelAt(n, swapSheet.date) }))
+          : [];
+        return (
+          <>
+            <PersonActionSheet
+              open={paSheet.open}
+              name={paSheet.name}
+              label={paSheet.label}
+              kind={paSheet.kind}
+              date={paSheet.date || selectedDate}
+              monthCount={monthCount}
+              onClose={() => setPaSheet({ open: false })}
+              onPick={(k) => {
+                const p = paSheet;
+                setPaSheet({ open: false });
+                setTimeout(() => {
+                  if (k === "day") setDutyModal({ open: true, date: p.date, name: p.name });
+                  else if (k === "swap") setSwapSheet({ open: true, name: p.name, date: p.date });
+                  else if (k === "move") openPersonEditModal(p.name, p.row, { tab: "code", scope: "perm" });
+                  else if (k === "name") openPersonEditModal(p.name, p.row, { tab: "name" });
+                }, 260);
+              }}
+            />
+            <SwapSheet
+              open={swapSheet.open}
+              name={swapSheet.name}
+              date={swapSheet.date}
+              people={swapPeople}
+              labelAt={labelAt}
+              onClose={() => setSwapSheet({ open: false })}
+              onApply={async ({ partner, scope, from, to }) => {
+                const A = swapSheet.name;
+                const undo = snapshotForUndo();
+                setSwapSheet({ open: false });
+                if (scope === "perm") {
+                  const codeB = baseLabel(partner, from);
+                  await applyPermanentCode(A, codeB, from, true);
+                  toast(`${krDate(from)}부터 ${A} ⇄ ${partner} 자리를 바꿨어요`, { onAction: undo });
+                  return;
+                }
+                let n = 0,
+                  skipped = 0;
+                for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+                  const day = stripTime(new Date(d));
+                  if (hasOverride(selectedDepot, day, A) || hasOverride(selectedDepot, day, partner)) {
+                    skipped++;
+                    continue;
+                  }
+                  const a = baseLabel(A, day),
+                    b = baseLabel(partner, day);
+                  if (!a || !b || a === b) continue;
+                  setOverride(selectedDepot, day, A, b);
+                  setOverride(selectedDepot, day, partner, a);
+                  n++;
+                }
+                toast(`${A} ⇄ ${partner} ${n}일 맞바꿨어요${skipped ? ` · 하루 변경 있는 ${skipped}일은 그대로` : ""}`, { onAction: undo });
+              }}
+            />
+          </>
+        );
+      })()}
+      {(() => {
+        // 그룹에서 다른 소속 사람도 바꿀 수 있게: 그 사람 소속 교번표 기준
+        const dDepot = dutyModal.depot || selectedDepot;
+        const same = dDepot === selectedDepot;
+        const pack = packsForHome?.[dDepot];
+        const dDate = dutyModal.date;
+        const timeOf = (code) => {
+          const base = pack?.rows?.[0];
+          if (!base || !dDate || !code) return null;
+          return computeInOut(applyOverride(base, code, pack.templates), dDate, holidaySet);
+        };
+        const kindOf = (c) => {
+          if (same) return codeKind(c);
+          const s0 = String(c || "");
+          if (s0 === "휴가" || s0 === "교육") return "etc";
+          if (/^휴/.test(s0)) return "hol";
+          if (!s0 || /~$/.test(s0) || s0 === "비번" || s0 === "비") return "off";
+          if (/^대/.test(s0)) return "dae";
+          return timeOf(c)?.isNight ? "night" : "day";
+        };
+        const curLabel = (() => {
+          if (!dutyModal.open || !dDate) return "";
+          const r = same ? rowAtDateForNameWithOverride(dutyModal.name, dDate) : rowForHome(dutyModal.name, dDepot, dDate);
           if (r?.dia == null) return "";
           return typeof r.dia === "number" ? `${r.dia}D` : String(r.dia);
-        })()}
-        hasOverride={
-          dutyModal.open &&
-          !!dutyModal.date &&
-          hasOverride(selectedDepot, dutyModal.date, dutyModal.name)
-        }
-        onApply={(opt) => {
-          const undo = snapshotForUndo();
-          setOverride(selectedDepot, dutyModal.date, dutyModal.name, opt);
-          toast(`${dutyModal.name} ${krDate(dutyModal.date)} ${ro(opt)} 바꿨어요`, { onAction: undo });
-          setDutyModal({ open: false, date: null, name: null });
-        }}
-        onClear={() => {
-          const undo = snapshotForUndo();
-          setOverride(selectedDepot, dutyModal.date, dutyModal.name, null);
-          toast("원래 근무로 되돌렸어요", { onAction: undo, actionLabel: "취소" });
-          setDutyModal({ open: false, date: null, name: null });
-        }}
-        onClose={() => setDutyModal({ open: false, date: null, name: null })}
-      />
+        })();
+        return (
+          <DutySheet
+            open={dutyModal.open}
+            date={dDate}
+            name={dutyModal.name}
+            depotLabel={same ? "" : dDepot}
+            options={same ? DUTY_OPTIONS : dutyOptionsOf(pack?.rows || [])}
+            kindOf={kindOf}
+            timeOf={timeOf}
+            currentLabel={curLabel}
+            hasOverride={dutyModal.open && !!dDate && hasOverride(dDepot, dDate, dutyModal.name)}
+            onApply={(opt) => {
+              const undo = snapshotForUndo();
+              setOverride(dDepot, dDate, dutyModal.name, opt);
+              toast(`${dutyModal.name} ${krDate(dDate)} ${ro(opt)} 바꿨어요`, { onAction: undo });
+              setDutyModal({ open: false, date: null, name: null });
+            }}
+            onClear={() => {
+              const undo = snapshotForUndo();
+              setOverride(dDepot, dDate, dutyModal.name, null);
+              toast("원래 근무로 되돌렸어요", { onAction: undo, actionLabel: "취소" });
+              setDutyModal({ open: false, date: null, name: null });
+            }}
+            onClose={() => setDutyModal({ open: false, date: null, name: null })}
+          />
+        );
+      })()}
 
       {/* ✅ SetupWizard — ZIP/TSV 초기설정 */}
       {showSetupWizard && (
@@ -3887,6 +4024,8 @@ export default function App() {
       {/* ✅ 근무자 편집 모달 (이름 + 교번) */}
       <PersonEditSheet
         open={personEditModal.open}
+        initTab={personEditModal.initTab}
+        initScope={personEditModal.initScope}
         date={selectedDate}
         name={personEditModal.oldName}
         currentCode={personEditModal.oldCode}
@@ -4402,7 +4541,35 @@ function CompareWeeklyBoard({
   setRouteTargetName,
   setSelectedTab,
   forceMode,
+  onCellLongPress,
 }) {
+  // 칸 꾹 누르기 → 그날 다이아 바꾸기
+  const cellLp = React.useRef({ t: 0, fired: false, x: 0, y: 0 });
+  const cellLpHandlers = (name, depot, d) =>
+    onCellLongPress
+      ? {
+          onTouchStart: (e) => {
+            const t0 = e.touches?.[0];
+            cellLp.current.fired = false;
+            cellLp.current.x = t0?.clientX || 0;
+            cellLp.current.y = t0?.clientY || 0;
+            clearTimeout(cellLp.current.t);
+            cellLp.current.t = setTimeout(() => {
+              cellLp.current.fired = true;
+              try {
+                navigator.vibrate?.(12);
+              } catch {}
+              onCellLongPress(name, depot, d);
+            }, 450);
+          },
+          onTouchMove: (e) => {
+            const t0 = e.touches?.[0];
+            if (Math.abs((t0?.clientX || 0) - cellLp.current.x) > 8 || Math.abs((t0?.clientY || 0) - cellLp.current.y) > 8) clearTimeout(cellLp.current.t);
+          },
+          onTouchEnd: () => clearTimeout(cellLp.current.t),
+          onContextMenu: (e) => e.preventDefault(),
+        }
+      : {};
   // 이름·소속 → 전화번호 (인원·전화번호 편집 반영)
   const phoneOf = React.useCallback(
     (name, depot) => {
@@ -5213,7 +5380,14 @@ function CompareWeeklyBoard({
                       <button
                         key={cellKey}
                         className={"gc k-bg-" + k + (ci === todayColIndex ? " today" : "") + (sel ? " sel" : "") + (outside ? " outm" : "")}
-                        onClick={() => handleCellTap(name, depot, d)}
+                        {...cellLpHandlers(name, depot, d)}
+                        onClick={() => {
+                          if (cellLp.current.fired) {
+                            cellLp.current.fired = false;
+                            return;
+                          }
+                          handleCellTap(name, depot, d);
+                        }}
                       >
                         {isOverridden(name, depot, d) && <i className="dot" />}
                         <b className={"k-" + k}>{lab}</b>
@@ -5236,7 +5410,7 @@ function CompareWeeklyBoard({
         </div>
       </div>
       <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
-        좌우로 밀면 주 이동 · 이름을 꾹 눌러 순서 변경 · 칸을 두 번 누르면 행로표
+        좌우로 밀면 주 이동 · 이름 꾹 = 순서 변경 · 칸 꾹 = 그날 근무 바꾸기 · 칸 두 번 = 행로표
       </div>
       </>
       )}
