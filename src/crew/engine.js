@@ -31,7 +31,8 @@ export const RULES = {
   wakeBefore: 75, // 주박 후 첫 열차 몇 분 전 기상 (입력은 60분 전까지)
   offSure: 10, // 내린 뒤 셔틀까지 이만큼 남으면 대기실 들렀다 감
   offDirect: 5, // 이보다 빠듯하면 바로 셔틀로 (그 사이는 반반)
-  busMin: 1, // 내리고 최소 이만큼 뒤 셔틀부터 탈 수 있음 (08:29 내려 08:30 셔틀 OK)
+  busMin: 0, // 내리는 시각 셔틀까지 후보 (기사님께 말해서 잡고 타기도 함)
+  busTight: 3, // 내리고 이 안쪽 셔틀은 '빠듯' → 놓칠 때 다음 셔틀 + 잡아줄 사람 전화
   // 자기차로 기지↔역 다니는 다이아 (쉼표로) — 출근 때 차 몰고 역으로, 일 끝나고 그 차로 기지로
   carSure: "안27", // 거의 자기차
   carMaybe: "안26, 안37", // 셔틀일 수도, 자기차일 수도
@@ -476,8 +477,10 @@ function finishDay(out, day, loc, t, outT, homeSite, endText = "기지 · 퇴근
     } else if (gap > RULES.offDirect) {
       // 반반: 대기실 들러 찍고 가거나, 바로 셔틀로
       seg(out, t, bus, site, "S_WAIT", `대기실 들렀다 ${hm(bus)} 셔틀 or 바로 셔틀 (반반)`, 1, { orType: "S_BUS" });
-    } else seg(out, t, bus, site, "S_BUS", `바로 ${hm(bus)} 셔틀로 (빠듯)`, 2);
-    seg(out, bus, bus + BUS_RIDE, site, "BUS", `${hm(bus)} 셔틀 → 기지${car === "maybe" ? " (자기차일 수도)" : ""}`, 2);
+    } else seg(out, t, bus, site, "S_BUS", `바로 ${hm(bus)} 셔틀로 (빠듯${gap <= RULES.busTight ? " · 말해서 잡기" : ""})`, 2);
+    // 빠듯하면 놓쳤을 때 다음 셔틀도 후보로
+    const alt = gap <= RULES.busTight ? firstBusAfter(site, "st", day, bus + 1) : null;
+    seg(out, bus, bus + BUS_RIDE, site, "BUS", `${hm(bus)} 셔틀 → 기지${alt != null ? ` · 놓치면 ${hm(alt)}` : ""}${car === "maybe" ? " (자기차일 수도)" : ""}`, 2, alt != null ? { alt } : undefined);
     const a = bus + BUS_RIDE;
     seg(out, a, Math.max(end, a + 5), site, "B_WAIT", endText, 2);
     return Math.max(end, a + 5);
