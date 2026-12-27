@@ -1544,3 +1544,9 @@ html[data-theme="dark"] .tb-warn { color: #ffb340; }
 .db-today { display: inline-flex; align-items: center; gap: 4px; font-size: calc(11.5px * var(--ui-fs, 1)); font-weight: 800; color: var(--accent); }
 .db-today::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .db-go { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(12px * var(--ui-fs, 1)); font-weight: 800; box-shadow: 0 2px 8px rgba(49, 130, 246, 0.35); cursor: pointer; }
+.nx-swap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, #22c55e 14%, var(--card-strong)); color: #22c55e; }
+.nx-swap.out { background: color-mix(in srgb, #f59e0b 14%, var(--card-strong)); color: #f59e0b; }
+.nx-swap-lb { font-size: calc(12px * var(--ui-fs, 1)); font-weight: 800; }
+.nx-swap b { font-size: calc(16px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); }
+.nx-swap i { margin-left: auto; font-style: normal; font-size: calc(14px * var(--ui-fs, 1)); font-weight: 800; white-space: nowrap; }
+.nx-swap small { flex-basis: 100%; font-size: calc(11.5px * var(--ui-fs, 1)); color: var(--text-muted); font-weight: 600; padding-left: 22px; }

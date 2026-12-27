@@ -1,6 +1,6 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
-import { BellRing, ChevronRight, Bus, RefreshCw, Phone } from "lucide-react";
+import { BellRing, ChevronRight, Bus, RefreshCw, Phone, Users } from "lucide-react";
 import { BUS_RIDE } from "../crew/busTT";
 import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia, trainCands, addTrain } from "../crew/engine";
 
@@ -121,9 +121,13 @@ export function actionsOf(segs, crew, me) {
           // 내리자마자 같은 승강장에서 이어 타기 (승계는 DRIVE 쪽에서 따로 넣음)
           {
             const k = takerOf(crew, me, prev.leg);
-            out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: (k ? `→ ${who(k)}에게 ${prev.leg.no} 승계 · ` : "") + (next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : "") });
+            out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: (k ? `→ ${who(k)}에게 ${prev.leg.no} 승계 · ` : "") + (next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : ""), swap: k ? { dir: "out", w: k, where: prev.leg.to, no: prev.leg.no, t: s.s } : null });
           }
-        } else if (next?.type === "DRIVE") out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${next.leg.from} ${next.leg.no} 승계 ${hm(next.s)}` });
+        } else if (next?.type === "DRIVE") {
+          // 누구에게서 차를 받는지 (모든 소속 · 1·2호선)
+          const g = giverOf(crew, me, next.leg);
+          out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${next.leg.from} ${next.leg.no} 승계 ${hm(next.s)}`, swap: g ? { dir: "in", w: g, where: next.leg.from, no: next.leg.no, t: next.s } : null });
+        }
         else if (no) out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${no} 승계` });
         break;
       }
@@ -150,7 +154,7 @@ export function actionsOf(segs, crew, me) {
       case "S_WAIT":
       case "B_WAIT":
         if (/출고 입력/.test(s.text)) out.push({ t: s.s, imp: 2, title: "출고 입력", sub: `출고 ${RULES.inputBefore}분 전 · ${placeLabel(s)}` });
-        else if (prev?.type === "MEAL") out.push({ t: s.s, imp: 3, title: "대기실 복귀 · 입력", sub: `승계 ${RULES.backBefore}분 전까지 · ${placeLabel(s)}` });
+        else if (prev?.type === "MEAL") out.push({ t: s.s, imp: 2, title: "대기실 복귀", sub: placeLabel(s) });
         else if (/종무/.test(s.text)) out.push({ t: s.s, imp: 2, title: "종무 입력", sub: placeLabel(s) });
         else if (/퇴근/.test(s.text)) out.push({ t: s.s, imp: 1, title: "기지 도착", sub: "퇴근 준비" });
         break;
@@ -175,7 +179,14 @@ export function actionsOf(segs, crew, me) {
           {
             const g = giverOf(crew, me, L);
             const where = L.take ? "" : `${L.to} ${hm(s.e)} 도착`;
-            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음${where ? ` · ${where}` : ""}` : L.take ? "" : `${L.from} → ${where}` });
+            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음${where ? ` · ${where}` : ""}` : L.take ? "" : `${L.from} → ${where}`, swap: g ? { dir: "in", w: g, where: L.from, no: L.no, t: s.s } : null });
+            // 출무 입력: 차타기 30분 전까지 (그날 첫 차는 출근이 곧 출무라 뺌, 내리고 바로 타면 내린 뒤 입력으로 대신)
+            let pj = i - 1;
+            while (pj >= 0 && segs[pj].type !== "DRIVE") pj--;
+            const prevArr = pj >= 0 ? segs[pj].e : null;
+            const due = s.s - RULES.backBefore;
+            if (prevArr != null && prevArr + RULES.enter < due - 1)
+              out.push({ t: due, imp: 3, punch: true, title: "중간출무 입력", sub: `${L.from} ${L.no} ${hm(s.s)} 승계 · ${RULES.backBefore}분 전까지` });
           }
         const nx = segs[i + 1];
         if (nx?.type === "TURN" && nx.cont) {
@@ -201,6 +212,7 @@ export function actionsOf(segs, crew, me) {
             imp: k ? 3 : 2,
             title: L.k === "G" ? "입고 끝" : k ? `${L.to} 하차 · ${k.dia} ${k.name}에게 교대` : `${L.to} 도착 · 하차`,
             sub: (k ? `${L.no} 승계 · ${k.depot} ${k.dia} ${k.name}` : `${L.no}`) + (ride ? ` · ${ride}` : ""),
+            swap: k ? { dir: "out", w: k, where: L.to, no: L.no, t: s.e } : null,
           });
         }
         break;
@@ -233,7 +245,7 @@ export function actionsOf(segs, crew, me) {
       // 같은 시각 할 일: 중요한 쪽이 제목, 나머지는 아랫줄로
       const [main, sub] = a.imp > p.imp ? [a, p] : [p, a];
       const extra = /셔틀/.test(main.sub || "") && /셔틀/.test(sub.title) ? null : sub.title; // 셔틀 안내 중복 빼기
-      merged[merged.length - 1] = { ...main, sub: [main.sub, extra].filter(Boolean).join(" · "), bus: main.bus || sub.bus, alt: main.alt ?? sub.alt, holders: main.holders || sub.holders };
+      merged[merged.length - 1] = { ...main, sub: [main.sub, extra].filter(Boolean).join(" · "), bus: main.bus || sub.bus, alt: main.alt ?? sub.alt, holders: main.holders || sub.holders, swap: main.swap || sub.swap };
     } else merged.push({ ...a });
   }
   return merged;
@@ -296,6 +308,8 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
   const urg = m0 <= 5 ? "hot" : m0 <= 15 ? "soon" : "";
   // 회차 중이거나 곧 회차면 회차 줄, 교대·하차 뒤 셔틀이면 셔틀 줄
   const turnAct = (acts.slice(0, 3).find((a) => a.turn && a.turn.dep - t <= 40) || {}).turn || null;
+  // 교대(받기·넘기기) 상대: 1시간 안에 있으면 큰 줄로
+  const swapAct = (acts.find((a) => a.swap && a.swap.t - t <= 60 && a.swap.t >= t - 2) || {}).swap || null;
   const busAct = turnAct ? null : acts.slice(0, 5).find((a) => a.bus && a.t - a0.t <= 40 && a !== a0) || null;
   return (
     <button type="button" className={"nx ui-today " + urg} onClick={onOpen}>
@@ -320,6 +334,19 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
             {a0.sub && <small>{a0.sub}</small>}
           </div>
         </div>
+        {swapAct && (
+          <div className={"nx-swap " + swapAct.dir}>
+            <Users size={16} />
+            <span className="nx-swap-lb">{swapAct.dir === "in" ? "받는 사람" : "넘길 사람"}</span>
+            <b>
+              {swapAct.w.depot} {swapAct.w.dia} {swapAct.w.name}
+            </b>
+            <i>{swapAct.t > t ? left(swapAct.t - t).replace(" 남음", "") : "지금"}</i>
+            <small>
+              {swapAct.where} {swapAct.no} {hm(swapAct.t)} · {swapAct.dir === "in" ? "이 사람에게 차 받기" : "이 사람에게 차 넘기기"}
+            </small>
+          </div>
+        )}
         {turnAct && (
           <div className="nx-bus nx-turn">
             <RefreshCw size={15} />
