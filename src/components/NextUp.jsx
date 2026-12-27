@@ -1,6 +1,6 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
-import { BellRing, ChevronRight, Bus, RefreshCw, Phone, Users } from "lucide-react";
+import { BellRing, ChevronRight, ChevronDown, ChevronUp, Bus, RefreshCw, Phone, Users } from "lucide-react";
 import { BUS_RIDE } from "../crew/busTT";
 import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia, trainCands, addTrain } from "../crew/engine";
 
@@ -301,6 +301,19 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
 
 // 홈 "오늘" 카드 자리에 들어가는 다음 할 일 카드
 export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneOf }) {
+  // 접기·펼치기 (기억함)
+  const [fold, setFold] = React.useState(() => {
+    try { return localStorage.getItem("nx_fold") === "1"; } catch { return false; }
+  });
+  const toggle = (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setFold((f) => {
+      try { localStorage.setItem("nx_fold", f ? "0" : "1"); } catch {}
+      return !f;
+    });
+    setTimeout(() => window.dispatchEvent(new Event("nx-fold")), 0);
+  };
   if (!data) return null;
   const { t, acts } = data;
   const [a0, ...rest] = acts;
@@ -311,6 +324,17 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
   // 교대(받기·넘기기) 상대: 1시간 안에 있으면 큰 줄로
   const swapAct = (acts.find((a) => a.swap && a.swap.t - t <= 60 && a.swap.t >= t - 2) || {}).swap || null;
   const busAct = turnAct ? null : acts.slice(0, 5).find((a) => a.bus && a.t - a0.t <= 40 && a !== a0) || null;
+  if (fold)
+    return (
+      <button type="button" className={"nx ui-today nx-fold " + urg} onClick={onOpen}>
+        <BellRing size={14} className="nx-fold-bell" />
+        <b className="nx-fold-left">{left(m0)}</b>
+        <span className="nx-fold-title">{a0.title}</span>
+        <span className="nx-tg" role="button" aria-label="펼치기" onClick={toggle}>
+          <ChevronDown size={18} />
+        </span>
+      </button>
+    );
   return (
     <button type="button" className={"nx ui-today " + urg} onClick={onOpen}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -322,6 +346,9 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
             <b className={"k-" + (kind || "day")}>{dia}</b>
             {outTime && outTime !== "-" ? ` · 퇴근 ${outTime}${night ? " 다음날" : ""}` : ""}
             <ChevronRight size={13} />
+            <span className="nx-tg" role="button" aria-label="접기" onClick={toggle}>
+              <ChevronUp size={18} />
+            </span>
           </span>
         </div>
         <div className="nx-main">

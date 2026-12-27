@@ -49,7 +49,7 @@ import CrewLive from "./components/CrewLive";
 import ShuttleSheet from "./components/ShuttleSheet";
 import { Bus as BusIcon, CornerUpLeft } from "lucide-react";
 import NextUp, { useNextUp, useCrewToday } from "./components/NextUp";
-import DateBar, { krDate, DateText } from "./components/ui/DateBar";
+import DateBar, { krDate, DateText, setKrHolidays } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
 import { ro } from "./components/ui/josa";
 import { useUiPrefs } from "./uiPrefs";
@@ -1384,6 +1384,7 @@ export default function App() {
       .forEach((d) => s.add(d));
     return s;
   }, [holidaysText]);
+  setKrHolidays(holidaySet); // 창·알림 속 날짜에도 "(금·공)"
 
   const tabbarRef = React.useRef(null);
   const appRef = React.useRef(null);
@@ -2833,7 +2834,11 @@ export default function App() {
   useEffect(() => {
     const reset = () => setTopMax(0);
     window.addEventListener("resize", reset);
-    return () => window.removeEventListener("resize", reset);
+    window.addEventListener("nx-fold", reset); // 다음 할 일 접기·펼치기
+    return () => {
+      window.removeEventListener("resize", reset);
+      window.removeEventListener("nx-fold", reset);
+    };
   }, []);
   const [shuttleOpen, setShuttleOpen] = useState(false);
   useLayoutEffect(() => {

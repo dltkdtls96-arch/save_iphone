@@ -1550,3 +1550,10 @@ html[data-theme="dark"] .tb-warn { color: #ffb340; }
 .nx-swap b { font-size: calc(16px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); }
 .nx-swap i { margin-left: auto; font-style: normal; font-size: calc(14px * var(--ui-fs, 1)); font-weight: 800; white-space: nowrap; }
 .nx-swap small { flex-basis: 100%; font-size: calc(11.5px * var(--ui-fs, 1)); color: var(--text-muted); font-weight: 600; padding-left: 22px; }
+.nx-tg { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; margin: -4px -6px -4px 4px; border-radius: 8px; background: var(--surface-2); color: var(--text-sub); }
+.nx.ui-today.nx-fold { align-items: center; gap: 8px; padding: 9px 12px; }
+.nx-fold-bell { flex: none; color: var(--accent); }
+.nx-fold-left { flex: none; font-size: calc(15px * var(--ui-fs, 1)); font-weight: 800; color: var(--accent); white-space: nowrap; }
+.nx-fold-title { flex: 1; min-width: 0; font-size: calc(14px * var(--ui-fs, 1)); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-fold .nx-tg { margin: -4px -4px -4px 0; }
+.nx.ui-today.hot .nx-fold-left { color: var(--accent-orange); }
