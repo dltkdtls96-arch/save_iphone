@@ -105,6 +105,27 @@ function giverOf(crew, me, L) {
   const c = trainCands(crew?.byTrain, L).filter((x) => x.id !== me && x.leg.to === L.from && x.leg.arr <= L.dep + 1 && x.leg.arr >= L.dep - 30);
   return c.sort((a, b) => b.leg.arr - a.leg.arr)[0] || null;
 }
+// 넘겨받은 사람이 그 뒤에 어디서 몇 분 회차하는지 (짧게)
+function legAfter(crew, id, t, skip) {
+  let best = null;
+  for (const arr of crew?.byTrain?.values?.() || [])
+    for (const x of arr) if (x.id === id && x.leg !== skip && !x.leg.take && x.leg.dep >= t - 0.1 && (!best || x.leg.dep < best.leg.dep)) best = x;
+  return best;
+}
+function takerPlan(crew, k, L) {
+  if (!k) return null;
+  const gap = k.leg.dep - L.arr;
+  // 종착역 회차 승계(행로표 "#1027(안심회차)"): 받은 뒤 다음 열차로 회차해서 나감
+  if (k.leg.take) {
+    const n = legAfter(crew, k.id, L.arr, k.leg);
+    return n && n.leg.from === L.to ? { where: L.to, turn: Math.round(n.leg.dep - L.arr), no: n.leg.no, dep: n.leg.dep, to: n.leg.to } : null;
+  }
+  if (gap >= 3) return { where: L.to, turn: Math.round(gap), no: k.leg.no, dep: k.leg.dep, to: k.leg.to };
+  const n = legAfter(crew, k.id, k.leg.arr, k.leg);
+  const p = { thru: k.leg.to, arr: k.leg.arr };
+  if (n && n.leg.from === k.leg.to && n.leg.dep - k.leg.arr <= 60) Object.assign(p, { where: k.leg.to, turn: Math.round(n.leg.dep - k.leg.arr), no: n.leg.no, dep: n.leg.dep, to: n.leg.to });
+  return p;
+}
 function takerOf(crew, me, L) {
   const c = trainCands(crew?.byTrain, L).filter((x) => x.id !== me && x.leg.from === L.to && x.leg.dep >= L.arr - 1 && x.leg.dep <= L.arr + 30);
   return c.sort((a, b) => a.leg.dep - b.leg.dep)[0] || null;
@@ -122,12 +143,12 @@ export function actionsOf(segs, crew, me) {
           // 내리자마자 같은 승강장에서 이어 타기 (승계는 DRIVE 쪽에서 따로 넣음)
           {
             const k = takerOf(crew, me, prev.leg);
-            out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: (k ? `→ ${who(k)}에게 ${prev.leg.no} 승계 · ` : "") + (next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : ""), swap: k ? { dir: "out", w: k, where: prev.leg.to, no: prev.leg.no, t: s.s } : null });
+            out.push({ t: s.s, imp: 2, title: `${prev.leg.to} 도착 · 승강장 대기`, sub: (k ? `→ ${who(k)}에게 ${prev.leg.no} 승계 · ` : "") + (next?.type === "DRIVE" ? `${next.leg.no} 승계 ${hm(next.s)}` : ""), swap: k ? { dir: "out", w: k, where: prev.leg.to, no: prev.leg.no, t: s.s, plan: takerPlan(crew, k, prev.leg), dest: k.leg.take || k.leg.dep - prev.leg.arr >= 3 ? prev.leg.to : k.leg.to } : null });
           }
         } else if (next?.type === "DRIVE") {
           // 누구에게서 차를 받는지 (모든 소속 · 1·2호선)
           const g = giverOf(crew, me, next.leg);
-          out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${next.leg.from} ${next.leg.no} 승계 ${hm(next.s)}`, swap: g ? { dir: "in", w: g, where: next.leg.from, no: next.leg.no, t: next.s } : null });
+          out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${next.leg.from} ${next.leg.no} 승계 ${hm(next.s)}`, swap: g ? { dir: "in", w: g, where: next.leg.from, no: next.leg.no, t: next.s, dest: next.leg.to } : null });
         }
         else if (no) out.push({ t: s.s, imp: 3, title: "승강장으로 나가기", sub: `${no} 승계` });
         break;
@@ -180,7 +201,7 @@ export function actionsOf(segs, crew, me) {
           {
             const g = giverOf(crew, me, L);
             const where = L.take ? "" : `${L.to} ${hm(s.e)} 도착`;
-            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음${where ? ` · ${where}` : ""}` : L.take ? "" : `${L.from} → ${where}`, swap: g ? { dir: "in", w: g, where: L.from, no: L.no, t: s.s } : null });
+            out.push({ t: s.s, imp: 3, title: `${L.from} ${L.no} 차받기 · 승계`, sub: g ? `← ${who(g)}에게 받음${where ? ` · ${where}` : ""}` : L.take ? "" : `${L.from} → ${where}`, swap: g ? { dir: "in", w: g, where: L.from, no: L.no, t: s.s, dest: L.to } : null });
             // 출무 입력: 차타기 30분 전까지 (그날 첫 차는 출근이 곧 출무라 뺌, 내리고 바로 타면 내린 뒤 입력으로 대신)
             let pj = i - 1;
             while (pj >= 0 && segs[pj].type !== "DRIVE") pj--;
@@ -201,7 +222,7 @@ export function actionsOf(segs, crew, me) {
             imp: 3,
             turn: go?.type === "DRIVE" ? { where: L.to, no: go.leg.no, arr: s.e, dep: go.s } : null,
             title: go?.type === "DRIVE" ? `${L.to} 도착 · 회차 ${dur(go.s - s.e)}` : `${L.to} 도착 · 회차`,
-            sub: go?.type === "DRIVE" ? `${hms(s.e)} 도착 → ${hms(go.s)} ${go.leg.no} 출발 · 신호 ${hms(go.s - 4.5)}` : "",
+            sub: `${L.no} ${L.to}행 · ` + (go?.type === "DRIVE" ? `${hms(s.e)} 도착 → ${hms(go.s)} ${go.leg.no} 출발 · 신호 ${hms(go.s - 4.5)}` : ""),
           });
         } else if (nx?.type === "DRIVE" && String(nx.leg.no).replace(/\D/g, "") === String(L.no).replace(/\D/g, "")) {
           // 같은 열차 바로 이어짐 (출고 → 영업 등): 따로 할 일 없음
@@ -212,8 +233,8 @@ export function actionsOf(segs, crew, me) {
             t: s.e,
             imp: k ? 3 : 2,
             title: L.k === "G" ? "입고 끝" : k ? `${L.to} 하차 · ${k.dia} ${k.name}에게 교대` : `${L.to} 도착 · 하차`,
-            sub: (k ? `${L.no} 승계 · ${k.depot} ${k.dia} ${k.name}` : `${L.no}`) + (ride ? ` · ${ride}` : ""),
-            swap: k ? { dir: "out", w: k, where: L.to, no: L.no, t: s.e } : null,
+            sub: (k ? `${L.no} ${k.leg.take || k.leg.dep - L.arr >= 3 ? L.to : k.leg.to}행 · ${k.depot} ${k.dia} ${k.name}` : L.k === "G" ? `${L.no}` : `${L.no} ${L.to}행`) + (ride ? ` · ${ride}` : ""),
+            swap: k ? { dir: "out", w: k, where: L.to, no: L.no, t: s.e, plan: takerPlan(crew, k, L), dest: k.leg.take || k.leg.dep - L.arr >= 3 ? L.to : k.leg.to } : null,
           });
         }
         break;
@@ -370,8 +391,27 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
             </b>
             <i>{swapAct.t > t ? left(swapAct.t - t).replace(" 남음", "") : "지금"}</i>
             <small>
-              {swapAct.where} {swapAct.no} {hm(swapAct.t)} · {swapAct.dir === "in" ? "이 사람에게 차 받기" : "이 사람에게 차 넘기기"}
+              {swapAct.where} {swapAct.no}
+              {swapAct.dest ? <b className="nx-dest">{swapAct.dest}행</b> : " "}
+              {hm(swapAct.t)} · {swapAct.dir === "in" ? "이 사람에게 차 받기" : "이 사람에게 차 넘기기"}
             </small>
+            {swapAct.plan?.turn != null && (
+              <div className="nx-plan">
+                <RefreshCw size={13} />
+                <span className="nx-plan-k">{swapAct.plan.where} 회차</span>
+                <b className="nx-plan-m">{swapAct.plan.turn}분</b>
+                <span className="nx-plan-d">
+                  {swapAct.w.name}{swapAct.plan.thru ? ` · ${hm(swapAct.plan.arr)} 도착` : ""} → {swapAct.plan.no} {hm(swapAct.plan.dep)} {swapAct.plan.to}행
+                </span>
+              </div>
+            )}
+            {swapAct.plan && swapAct.plan.turn == null && swapAct.plan.thru && (
+              <div className="nx-plan">
+                <span>
+                  {swapAct.w.name} · {swapAct.plan.thru}까지 ({hm(swapAct.plan.arr)} 도착)
+                </span>
+              </div>
+            )}
           </div>
         )}
         {turnAct && (

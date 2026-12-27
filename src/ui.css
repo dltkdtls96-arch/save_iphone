@@ -1607,3 +1607,15 @@ html[data-theme="dark"] .tb-warn { color: #ffb340; }
 .nx-c .nx-tgrid > div { padding: 3px 2px; }
 .nx-c .nx-rest { margin-top: 6px; }
 .nx-c .nx-more { margin: 6px -11px -8px; padding: 5px 0 6px; }
+.nx-plan { flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 3px 0 0 21px; padding: 3px 8px; width: fit-content; max-width: calc(100% - 21px); border-radius: 8px; background: color-mix(in srgb, currentColor 12%, transparent); font-size: calc(11.5px * var(--ui-fs, 1) * var(--nx-k, 1)); font-weight: 700; }
+.nx-plan span { color: var(--text-sub); }
+.nx-plan b { font-weight: 800; color: inherit; }
+.nx-swap small .nx-dest { display: inline-block; margin: 0 4px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 1em !important; font-weight: 800; color: var(--text-main); }
+.nx-swap .nx-plan b { font-size: 1em; }
+.nx-swap .nx-plan { padding: 2px 7px; gap: 3px; }
+.nx-swap .nx-plan svg { flex: none; }
+.nx-swap .nx-plan { align-items: baseline; padding: 3px 9px 4px; }
+.nx-swap .nx-plan svg { align-self: center; }
+.nx-plan-k { color: var(--text-main) !important; font-weight: 800; }
+.nx-swap .nx-plan b.nx-plan-m { font-size: calc(17px * var(--ui-fs, 1) * var(--nx-k, 1)); font-weight: 900; margin-right: 4px; }
+.nx-plan-d { font-size: 0.95em; }
