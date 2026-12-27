@@ -7,7 +7,13 @@ const iso = (d) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return z.toISOString().slice(0, 10);
 };
-export const krDate = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${WK[d.getDay()]})`;
+// 공휴일 목록 (App 이 바뀔 때마다 알려줌) → krDate 에 "(금·공)" 표시
+let HOLS = null;
+export const setKrHolidays = (set) => {
+  HOLS = set || null;
+};
+export const krDate = (d) =>
+  `${d.getMonth() + 1}월 ${d.getDate()}일 (${WK[d.getDay()]}${d.getDay() !== 0 && HOLS?.has?.(iso(d)) ? "·공" : ""})`;
 
 // "12월 19일 (토)" — 토 파랑 · 일·공휴일 빨강 · 오늘이면 날짜 강조
 export function DateText({ date, today, holidaySet, suffix }) {
