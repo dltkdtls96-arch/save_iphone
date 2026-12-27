@@ -317,6 +317,20 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
     setTimeout(() => window.dispatchEvent(new Event("nx-fold")), 0);
   };
   const cardRef = React.useRef(null);
+  // 내용 높이가 바뀌면(교대·셔틀 줄이 생기거나 없어지면) 카드 칸 높이를 다시 맞춤 → 빈 공간 안 남게
+  const innerRef = React.useRef(null);
+  React.useEffect(() => {
+    const el = innerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let last = null;
+    const ro = new ResizeObserver(() => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (last != null && Math.abs(h - last) > 2) window.dispatchEvent(new Event("nx-fold"));
+      last = h;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!data]);
   const [top, setTop] = React.useState(0);
   React.useLayoutEffect(() => {
     if (!open || !cardRef.current) return;
@@ -482,7 +496,7 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
   return (
     <>
       <button ref={cardRef} type="button" className={"nx ui-today nx-c " + urg + (open ? " on" : "")} onClick={() => setOpen((o) => (o === "full" ? false : "full"))}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div ref={innerRef} style={{ flex: 1, minWidth: 0, alignSelf: "flex-start" }}>
           <div className="nx-top">
             <span className="nx-lb">
               <BellRing size={13} /> 다음 할 일
