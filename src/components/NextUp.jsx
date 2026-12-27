@@ -1,5 +1,6 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
+import ReactDOM from "react-dom";
 import { BellRing, ChevronRight, ChevronDown, ChevronUp, Bus, RefreshCw, Phone, Users } from "lucide-react";
 import { BUS_RIDE } from "../crew/busTT";
 import { buildTimeline, hm, placeLabel, dayTypeOf, RULES, SITES, isNightDia, trainCands, addTrain } from "../crew/engine";
@@ -300,20 +301,38 @@ export function useNextUp({ depot, row, inOut, holidaySet, crew, me }) {
 }
 
 // 홈 "오늘" 카드 자리에 들어가는 다음 할 일 카드
+// 작게 2줄(잘림 없이) → 누르면 아래로 자세히 (달력 위에 겹쳐서 열림 · 달력 크기 그대로)
 export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneOf }) {
-  // 접기·펼치기 (기억함)
-  const [fold, setFold] = React.useState(() => {
-    try { return localStorage.getItem("nx_fold") === "1"; } catch { return false; }
+  const [open, setOpen] = React.useState(false); // "full" = 본문 눌러 자세히
+  // 더보기(원래 펼쳐 보이던 것) 펼침 상태 기억
+  const [more, setMore] = React.useState(() => {
+    try { return localStorage.getItem("nx_more") !== "0"; } catch { return true; }
   });
-  const toggle = (e) => {
+  const toggleMore = (e) => {
     e.stopPropagation();
-    e.preventDefault();
-    setFold((f) => {
-      try { localStorage.setItem("nx_fold", f ? "0" : "1"); } catch {}
-      return !f;
+    setMore((m) => {
+      try { localStorage.setItem("nx_more", m ? "0" : "1"); } catch {}
+      return !m;
     });
     setTimeout(() => window.dispatchEvent(new Event("nx-fold")), 0);
   };
+  const cardRef = React.useRef(null);
+  const [top, setTop] = React.useState(0);
+  React.useLayoutEffect(() => {
+    if (!open || !cardRef.current) return;
+    const r = cardRef.current.getBoundingClientRect();
+    setTop(Math.round(r.bottom + 6));
+  }, [open]);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("resize", close);
+    window.addEventListener("popstate", close);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("popstate", close);
+    };
+  }, [open]);
   if (!data) return null;
   const { t, acts } = data;
   const [a0, ...rest] = acts;
@@ -321,46 +340,13 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
   const urg = m0 <= 5 ? "hot" : m0 <= 15 ? "soon" : "";
   // 회차 중이거나 곧 회차면 회차 줄, 교대·하차 뒤 셔틀이면 셔틀 줄
   const turnAct = (acts.slice(0, 3).find((a) => a.turn && a.turn.dep - t <= 40) || {}).turn || null;
-  // 교대(받기·넘기기) 상대: 1시간 안에 있으면 큰 줄로
+  // 교대(받기·넘기기) 상대: 1시간 안에 있으면
   const swapAct = (acts.find((a) => a.swap && a.swap.t - t <= 60 && a.swap.t >= t - 2) || {}).swap || null;
   const busAct = turnAct ? null : acts.slice(0, 5).find((a) => a.bus && a.t - a0.t <= 40 && a !== a0) || null;
-  if (fold)
-    return (
-      <button type="button" className={"nx ui-today nx-fold " + urg} onClick={onOpen}>
-        <BellRing size={14} className="nx-fold-bell" />
-        <b className="nx-fold-left">{left(m0)}</b>
-        <span className="nx-fold-title">{a0.title}</span>
-        <span className="nx-tg" role="button" aria-label="펼치기" onClick={toggle}>
-          <ChevronDown size={18} />
-        </span>
-      </button>
-    );
-  return (
-    <button type="button" className={"nx ui-today " + urg} onClick={onOpen}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="nx-top">
-          <span className="nx-lb">
-            <BellRing size={13} /> 다음 할 일
-          </span>
-          <span className="nx-go">
-            <b className={"k-" + (kind || "day")}>{dia}</b>
-            {outTime && outTime !== "-" ? ` · 퇴근 ${outTime}${night ? " 다음날" : ""}` : ""}
-            <ChevronRight size={13} />
-            <span className="nx-tg" role="button" aria-label="접기" onClick={toggle}>
-              <ChevronUp size={18} />
-            </span>
-          </span>
-        </div>
-        <div className="nx-main">
-          <div className="nx-left">
-            <b>{left(m0)}</b>
-            <small>{hms(a0.t)}</small>
-          </div>
-          <div className="nx-what">
-            <b>{a0.title}</b>
-            {a0.sub && <small>{a0.sub}</small>}
-          </div>
-        </div>
+  const swapInTitle = swapAct && a0.title.includes(swapAct.w.name);
+  const moreHint = [swapAct ? "교대" : null, turnAct ? "회차" : null, busAct ? "셔틀" : null, rest.length ? `다음 ${rest.length}개` : null].filter(Boolean).join(" · ");
+  const bandsEl = (
+    <>
         {swapAct && (
           <div className={"nx-swap " + swapAct.dir}>
             <Users size={16} />
@@ -375,16 +361,27 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
           </div>
         )}
         {turnAct && (
-          <div className="nx-bus nx-turn">
+          <div className="nx-bus nx-turn nx-turn2">
             <RefreshCw size={15} />
             <b>
-              {turnAct.where} {turnAct.no} {hms(turnAct.dep)} 출발
+              {turnAct.where} 회차 <span className="nx-tmin">{dur(turnAct.dep - turnAct.arr)}</span>
             </b>
-            <i>{left(turnAct.dep - t)}</i>
-            <small>
-              회차 {dur(turnAct.dep - turnAct.arr)} ({hms(turnAct.arr)} 도착 → {hms(turnAct.dep)} 출발) · 신호 {hms(turnAct.dep - 4.5)}
-              {turnAct.dep - 4.5 > t ? ` · ${left(turnAct.dep - 4.5 - t).replace(" 남음", "")} 뒤` : " · 신호 났음"}
-            </small>
+            <i>{turnAct.dep > t ? `출발 ${left(turnAct.dep - t).replace(" 남음", "")} 전` : "출발"}</i>
+            <div className="nx-tgrid">
+              <div className={turnAct.arr <= t ? "done" : ""}>
+                <em>도착</em>
+                <b>{hms(turnAct.arr)}</b>
+              </div>
+              <div className={turnAct.dep - 4.5 <= t ? "done" : "sig"}>
+                <em>신호</em>
+                <b>{hms(turnAct.dep - 4.5)}</b>
+                <small>{turnAct.dep - 4.5 > t ? `${left(turnAct.dep - 4.5 - t).replace(" 남음", "")} 뒤` : "났음"}</small>
+              </div>
+              <div className="go">
+                <em>출발 {turnAct.no}</em>
+                <b>{hms(turnAct.dep)}</b>
+              </div>
+            </div>
           </div>
         )}
         {(() => {
@@ -427,6 +424,10 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
             </div>
           );
         })()}
+    </>
+  );
+  const chipsEl = (
+    <>
         {rest.length > 0 && (
           <div className="nx-rest">
             {rest.filter((a) => a !== busAct && !(turnAct && a.turn)).slice(0, 4).map((a, i) => (
@@ -437,7 +438,93 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind, phoneO
             ))}
           </div>
         )}
-      </div>
-    </button>
+    </>
+  );
+  const panel =
+    open === "full" &&
+    ReactDOM.createPortal(
+      <div className="nx-ov" onClick={() => setOpen(false)}>
+        <div className="nx-pop full" style={{ top, maxHeight: `calc(100dvh - ${top}px - 90px)` }} onClick={(e) => e.stopPropagation()}>
+        {bandsEl}
+        {open === "full" && rest.length > 0 && (
+          <div className="nx-list">
+            {rest.filter((a) => a !== busAct && !(turnAct && a.turn)).map((a, i) => (
+              <div key={i} className={"nx-li" + (a.imp >= 3 ? " imp" : "")}>
+                <b>{hms(a.t)}</b>
+                <span>
+                  {a.title}
+                  {a.sub ? <small>{a.sub}</small> : null}
+                </span>
+                <i>{left(a.t - t).replace(" 남음", "")}</i>
+              </div>
+            ))}
+          </div>
+        )}
+          {<div className="nx-pop-btns">
+            <button
+              type="button"
+              className="ui-btn"
+              onClick={() => {
+                setOpen(false);
+                onOpen?.();
+              }}
+            >
+              그날 근무 자세히 <ChevronRight size={15} />
+            </button>
+            <button type="button" className="ui-btn primary" onClick={() => setOpen(false)}>
+              닫기 <ChevronUp size={15} />
+            </button>
+          </div>}
+        </div>
+      </div>,
+      document.body
+    );
+  return (
+    <>
+      <button ref={cardRef} type="button" className={"nx ui-today nx-c " + urg + (open ? " on" : "")} onClick={() => setOpen((o) => (o === "full" ? false : "full"))}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="nx-top">
+            <span className="nx-lb">
+              <BellRing size={13} /> 다음 할 일
+            </span>
+            <span className="nx-go">
+              <b className={"k-" + (kind || "day")}>{dia}</b>
+              {outTime && outTime !== "-" ? ` · 퇴근 ${outTime}${night ? " 다음날" : ""}` : ""}
+              <ChevronRight size={13} />
+            </span>
+          </div>
+          <div className="nx-main">
+            <div className="nx-left">
+              <b>{left(m0)}</b>
+              <small>{hms(a0.t)}</small>
+            </div>
+            <div className="nx-what nx-wrap">
+              <b>{a0.title}</b>
+              {a0.sub && <small>{a0.sub}</small>}
+              {!more && swapAct && !swapInTitle && !(a0.sub || "").includes(swapAct.w.name) ? (
+                <small className={"nx-c-swap " + swapAct.dir}>
+                  {swapAct.dir === "in" ? "← " : "→ "}
+                  {swapAct.w.depot} {swapAct.w.dia} {swapAct.w.name}
+                  {swapAct.dir === "in" ? "에게 받음" : "에게 넘김"}
+                </small>
+              ) : null}
+            </div>
+          </div>
+          {more && (
+            <div className="nx-inline">
+              {bandsEl}
+              {chipsEl}
+            </div>
+          )}
+          {(moreHint || more) && (
+            <span className="nx-more" role="button" aria-label={more ? "접기" : "더보기"} onClick={toggleMore}>
+              {more ? <ChevronUp size={16} /> : <ChevronDown size={16} />} {more ? "접기" : "더보기"}
+              {!more && moreHint ? <em>{moreHint}</em> : null}
+            </span>
+          )}
+        </div>
+      </button>
+      {panel}
+    </>
   );
 }
